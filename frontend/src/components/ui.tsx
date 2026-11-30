@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ImageOff, LoaderCircle, MapPin, Star, X } from 'lucide-react';
+import { ImageOff, LoaderCircle, MapPin, Star, TriangleExclamationPoint, X } from 'lucide-react';
 import { avatarGradient, initials } from '../utils/format';
 import { resolverFoto } from '../utils/featured';
 
@@ -401,4 +401,16 @@ export function useDismiss<T extends HTMLElement>(open: boolean, onClose: () => 
     };
   }, [open]);
   return ref;
+}
+
+/* ───────────── Alerta de erro de formulário ───────────── */
+
+export function AlertaErro({ mensagem }: { mensagem: string | null | undefined }) {
+  if (!mensagem) return null;
+  return (
+    <div className="alert alert-danger" role="alert">
+      <TriangleExclamationPoint aria-hidden />
+      <span>{mensagem}</span>
+    </div>
+  );
 }

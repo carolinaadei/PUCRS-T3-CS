@@ -11,6 +11,16 @@ import { useAuth } from '../state/auth';
 import { useToast } from '../state/toast';
 import { countryName, formatDate, formatLongDate } from '../utils/format';
 import { useDocumentTitle } from '../utils/hooks';
+import {
+  EMAIL_MAX,
+  NOME_MAX,
+  SENHA_MAX_BYTES,
+  bytesUtf8,
+  erroEmail,
+  erroNome,
+  erroSenha,
+  validarCampos,
+} from '../utils/validacao';
 
 function DadosConta() {
   const { usuario, atualizarUsuario } = useAuth();
@@ -47,17 +57,18 @@ function DadosConta() {
         className="stack gap-4"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          setCampos({});
-          salvar.mutate();
+          const erros = validarCampos({ nome: erroNome(nome), email: erroEmail(email) });
+          setCampos(erros);
+          if (!Object.keys(erros).length) salvar.mutate();
         }}
         noValidate
       >
         <Field label="Nome" error={campos.nome}>
-          {(p) => <input {...p} className="input" value={nome} onChange={(e) => setNome(e.target.value)} />}
+          {(p) => <input {...p} className="input" maxLength={NOME_MAX} value={nome} onChange={(e) => setNome(e.target.value)} />}
         </Field>
         <Field label="Email" error={campos.email}>
           {(p) => (
-            <input {...p} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input {...p} type="email" className="input" maxLength={EMAIL_MAX} value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
         </Field>
         <LoadingButton
@@ -103,7 +114,10 @@ function TrocarSenha() {
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           setErro(null);
-          if (nova.length < 8) return setErro('A nova senha precisa de pelo menos 8 caracteres.');
+          // Acima de 72 bytes a senha atual não pode existir, e a API quebraria ao conferi-la.
+          if (bytesUtf8(atual) > SENHA_MAX_BYTES) return setErro('Senha atual incorreta.');
+          const problema = erroSenha(nova);
+          if (problema) return setErro(problema);
           trocar.mutate();
         }}
         noValidate
@@ -127,7 +141,7 @@ function TrocarSenha() {
               />
             )}
           </Field>
-          <Field label="Nova senha" hint="Mínimo de 8 caracteres.">
+          <Field label="Nova senha" hint="Mínimo de 8 caracteres. Não precisa de símbolos.">
             {(p) => (
               <input
                 {...p}

@@ -243,35 +243,94 @@
   min-height: 560px;
 }
 
-.auth-visual img {
+/* Carrossel de fotos e frases (CarrosselFotos) */
+.carrossel {
+  position: absolute;
+  inset: 0;
+}
+
+.carrossel-foto {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transform: scale(1.06);
+  transition:
+    opacity 1.2s var(--ease-out),
+    transform 8s linear;
 }
 
-.auth-visual::after {
+.carrossel-foto.is-ativa {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.carrossel::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, transparent 40%, rgba(5, 16, 26, 0.7));
+  pointer-events: none;
 }
 
-.auth-visual-caption {
+.carrossel-legenda {
   position: absolute;
   left: 24px;
   right: 24px;
   bottom: 24px;
   z-index: 1;
-  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px 16px;
   color: #fff;
-}
-
-.auth-visual-caption.glass {
   --glass-bg: rgba(255, 255, 255, 0.16);
   --glass-tint: transparent;
   --glass-rim: rgba(255, 255, 255, 0.25);
+}
+
+.carrossel-frase {
+  animation: frase-entra var(--dur-slow) var(--ease-out);
+}
+
+.carrossel-local {
+  margin-top: 6px;
+  opacity: 0.8;
+}
+
+@keyframes frase-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.carrossel-pontos {
+  display: flex;
+  gap: 6px;
+}
+
+.carrossel-pontos button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.45);
+  transition: width var(--dur) var(--ease-out), background-color var(--dur-fast);
+}
+
+.carrossel-pontos button.is-ativo {
+  width: 22px;
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carrossel-foto {
+    transform: none;
+  }
 }
 
 .auth-form-wrap {

@@ -1,14 +1,46 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { CircleCheck, KeyRound, Lock, Mail, TriangleExclamationPoint, User } from 'lucide-react';
+import { CircleCheck, KeyRound, Lock, Mail, User } from 'lucide-react';
 import { ApiError, mensagemDeErro } from '../api/client';
 import { authApi } from '../api/endpoints';
-import { Field, Glass, LoadingButton } from '../components/ui';
+import { CarrosselFotos, type SlideFoto } from '../components/CarrosselFotos';
+import { AlertaErro, Field, LoadingButton } from '../components/ui';
 import { useAuth } from '../state/auth';
 import { useToast } from '../state/toast';
-import { resolverFoto, unsplash } from '../utils/featured';
+import { FOTOS, unsplash } from '../utils/featured';
+import { useDocumentTitle } from '../utils/hooks';
+import {
+  EMAIL_MAX,
+  NOME_MAX,
+  SENHA_MAX_BYTES,
+  bytesUtf8,
+  erroEmail,
+  erroNome,
+  erroSenha,
+  validarCampos,
+} from '../utils/validacao';
 
-const FOTO_AUTH = resolverFoto(unsplash('1570077188670-e3a8d69ac5ff', 1200, 1500)) ?? undefined;
+/** Só indicamos o lugar quando ele é conhecido com certeza. */
+const SLIDES: SlideFoto[] = [
+  {
+    foto: unsplash('1570077188670-e3a8d69ac5ff', 1200, 1500),
+    frase: 'Viajar junto começa muito antes do embarque.',
+    local: 'Santorini, Grécia',
+  },
+  { foto: FOTOS.grupo, frase: 'Convide quem vai. O roteiro fica igual para todo mundo.' },
+  {
+    foto: unsplash('1493976040374-85c8e12f0c0e', 1600, 900),
+    frase: 'Várias paradas, uma linha do tempo só.',
+    local: 'Kyoto, Japão',
+  },
+  { foto: FOTOS.individual, frase: 'No seu ritmo, com o orçamento sob controle.' },
+  {
+    foto: unsplash('1483729558449-99ef09a8c325', 1600, 900),
+    frase: 'Do primeiro rascunho ao último carimbo.',
+    local: 'Rio de Janeiro, Brasil',
+  },
+  { foto: FOTOS.lago, frase: 'Cada dia planejado, nenhum detalhe esquecido.' },
+];
 
 function AuthShell({
   titulo,
@@ -21,16 +53,11 @@ function AuthShell({
   children: ReactNode;
   rodape?: ReactNode;
 }) {
+  useDocumentTitle(titulo);
   return (
     <div className="auth-page">
-      <div className="auth-visual" aria-hidden>
-        <img src={FOTO_AUTH} alt="" />
-        <Glass className="auth-visual-caption">
-          <p className="title-3">“Viajar junto começa muito antes do embarque.”</p>
-          <p className="footnote" style={{ opacity: 0.8, marginTop: 6 }}>
-            Santorini, Grécia
-          </p>
-        </Glass>
+      <div className="auth-visual">
+        <CarrosselFotos slides={SLIDES} />
       </div>
       <div className="auth-form-wrap">
         <div className="auth-card stack gap-5">
@@ -46,19 +73,41 @@ function AuthShell({
   );
 }
 
-function ErroForm({ erro }: { erro: string | null }) {
-  if (!erro) return null;
-  return (
-    <div className="alert alert-danger" role="alert">
-      <TriangleExclamationPoint aria-hidden />
-      <span>{erro}</span>
-    </div>
-  );
-}
-
 function useDestino(): string {
   const location = useLocation();
   return (location.state as { from?: string } | null)?.from ?? '/viagens';
+}
+
+/** Campo com ícone à esquerda, usado em todos os formulários de conta. */
+function CampoConta({
+  rotulo,
+  icone,
+  dica,
+  erro,
+  ...input
+}: {
+  rotulo: string;
+  icone: ReactNode;
+  dica?: ReactNode;
+  erro?: string;
+} & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <Field label={rotulo} hint={dica} error={erro}>
+      {(p) => (
+        <div className="input-icon">
+          {icone}
+          <input {...p} {...input} className="input" />
+        </div>
+      )}
+    </Field>
+  );
+}
+
+/** Dica da senha que avisa perto do limite de 72 bytes do backend. */
+function dicaSenha(senha: string): string {
+  const bytes = bytesUtf8(senha);
+  if (bytes > SENHA_MAX_BYTES - 12) return `${bytes} de ${SENHA_MAX_BYTES} bytes usados.`;
+  return 'Mínimo de 8 caracteres. Não precisa de símbolos.';
 }
 
 export function Entrar() {
@@ -75,14 +124,14 @@ export function Entrar() {
   const enviar = async (event: FormEvent) => {
     event.preventDefault();
     setErro(null);
+    // Senhas acima de 72 bytes não existem no backend, e a API quebraria ao conferi-las.
+    if (bytesUtf8(senha) > SENHA_MAX_BYTES) return setErro('Email ou senha incorretos.');
     setEnviando(true);
     try {
       await entrar(email.trim(), senha);
       navigate(destino, { replace: true });
     } catch (e) {
-      setErro(
-        e instanceof ApiError && e.status === 401 ? 'Email ou senha incorretos.' : mensagemDeErro(e),
-      );
+      setErro(e instanceof ApiError && e.status === 401 ? 'Email ou senha incorretos.' : mensagemDeErro(e));
     } finally {
       setEnviando(false);
     }
@@ -102,44 +151,28 @@ export function Entrar() {
       }
     >
       <form className="stack gap-4" onSubmit={enviar} noValidate>
-        <ErroForm erro={erro} />
-        <Field label="Email">
-          {(p) => (
-            <div className="input-icon">
-              <Mail aria-hidden />
-              <input
-                {...p}
-                className="input"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-          )}
-        </Field>
-        <Field label="Senha">
-          {(p) => (
-            <div className="input-icon">
-              <Lock aria-hidden />
-              <input
-                {...p}
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                required
-              />
-            </div>
-          )}
-        </Field>
-        <div className="row between">
-          <Link to="/recuperar-senha" className="subhead">
-            Esqueci minha senha
-          </Link>
-        </div>
+        <AlertaErro mensagem={erro} />
+        <CampoConta
+          rotulo="Email"
+          icone={<Mail aria-hidden />}
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+        <CampoConta
+          rotulo="Senha"
+          icone={<Lock aria-hidden />}
+          type="password"
+          autoComplete="current-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          required
+        />
+        <Link to="/recuperar-senha" className="subhead">
+          Esqueci minha senha
+        </Link>
         <LoadingButton
           type="submit"
           className="btn btn-primary btn-lg btn-block"
@@ -181,18 +214,20 @@ export function Cadastro() {
   const enviar = async (event: FormEvent) => {
     event.preventDefault();
     setErro(null);
-    setCampos({});
-    if (senha.length < 8) {
-      setCampos({ senha: 'Use pelo menos 8 caracteres.' });
-      return;
-    }
+    const erros = validarCampos({ nome: erroNome(nome), email: erroEmail(email), senha: erroSenha(senha) });
+    setCampos(erros);
+    if (Object.keys(erros).length) return;
     setEnviando(true);
     try {
       await cadastrar(nome.trim(), email.trim(), senha);
       navigate(destino, { replace: true });
     } catch (e) {
       if (e instanceof ApiError) setCampos(e.fields);
-      setErro(mensagemDeErro(e));
+      setErro(
+        e instanceof ApiError && e.status === 400 && /email/i.test(e.message)
+          ? 'Já existe uma conta com este email. Que tal entrar?'
+          : mensagemDeErro(e),
+      );
     } finally {
       setEnviando(false);
     }
@@ -212,55 +247,39 @@ export function Cadastro() {
       }
     >
       <form className="stack gap-4" onSubmit={enviar} noValidate>
-        <ErroForm erro={erro} />
-        <Field label="Nome" error={campos.nome}>
-          {(p) => (
-            <div className="input-icon">
-              <User aria-hidden />
-              <input
-                {...p}
-                className="input"
-                autoComplete="name"
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                required
-              />
-            </div>
-          )}
-        </Field>
-        <Field label="Email" error={campos.email}>
-          {(p) => (
-            <div className="input-icon">
-              <Mail aria-hidden />
-              <input
-                {...p}
-                className="input"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-          )}
-        </Field>
-        <Field label="Senha" hint="Mínimo de 8 caracteres." error={campos.senha}>
-          {(p) => (
-            <div className="input-icon">
-              <Lock aria-hidden />
-              <input
-                {...p}
-                className="input"
-                type="password"
-                autoComplete="new-password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                minLength={8}
-                required
-              />
-            </div>
-          )}
-        </Field>
+        <AlertaErro mensagem={erro} />
+        <CampoConta
+          rotulo="Nome"
+          icone={<User aria-hidden />}
+          erro={campos.nome}
+          autoComplete="name"
+          maxLength={NOME_MAX}
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          required
+        />
+        <CampoConta
+          rotulo="Email"
+          icone={<Mail aria-hidden />}
+          erro={campos.email}
+          type="email"
+          autoComplete="email"
+          maxLength={EMAIL_MAX}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+        <CampoConta
+          rotulo="Senha"
+          icone={<Lock aria-hidden />}
+          dica={dicaSenha(senha)}
+          erro={campos.senha}
+          type="password"
+          autoComplete="new-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          required
+        />
         <LoadingButton
           type="submit"
           className="btn btn-brand btn-lg btn-block"
@@ -282,7 +301,8 @@ export function RecuperarSenha() {
 
   const enviar = async (event: FormEvent) => {
     event.preventDefault();
-    setErro(null);
+    setErro(erroEmail(email));
+    if (erroEmail(email)) return;
     setEnviando(true);
     try {
       const r = await authApi.recuperarSenha(email.trim());
@@ -307,23 +327,17 @@ export function RecuperarSenha() {
         </div>
       ) : (
         <form className="stack gap-4" onSubmit={enviar} noValidate>
-          <ErroForm erro={erro} />
-          <Field label="Email da conta">
-            {(p) => (
-              <div className="input-icon">
-                <Mail aria-hidden />
-                <input
-                  {...p}
-                  className="input"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-            )}
-          </Field>
+          <AlertaErro mensagem={erro} />
+          <CampoConta
+            rotulo="Email da conta"
+            icone={<Mail aria-hidden />}
+            type="email"
+            autoComplete="email"
+            maxLength={EMAIL_MAX}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
           <LoadingButton
             type="submit"
             className="btn btn-primary btn-lg btn-block"
@@ -351,9 +365,9 @@ export function RedefinirSenha() {
 
   const enviar = async (event: FormEvent) => {
     event.preventDefault();
-    setErro(null);
-    if (senha.length < 8) return setErro('Use pelo menos 8 caracteres.');
-    if (senha !== confirmacao) return setErro('As senhas não coincidem.');
+    const problema = erroSenha(senha) ?? (senha !== confirmacao ? 'As senhas não coincidem.' : null);
+    setErro(problema);
+    if (problema) return;
     setEnviando(true);
     try {
       await authApi.redefinirSenha(token, senha);
@@ -387,39 +401,26 @@ export function RedefinirSenha() {
       rodape={<Link to="/entrar">Voltar para o login</Link>}
     >
       <form className="stack gap-4" onSubmit={enviar} noValidate>
-        <ErroForm erro={erro} />
-        <Field label="Nova senha" hint="Mínimo de 8 caracteres.">
-          {(p) => (
-            <div className="input-icon">
-              <KeyRound aria-hidden />
-              <input
-                {...p}
-                className="input"
-                type="password"
-                autoComplete="new-password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                required
-              />
-            </div>
-          )}
-        </Field>
-        <Field label="Confirme a nova senha">
-          {(p) => (
-            <div className="input-icon">
-              <KeyRound aria-hidden />
-              <input
-                {...p}
-                className="input"
-                type="password"
-                autoComplete="new-password"
-                value={confirmacao}
-                onChange={(e) => setConfirmacao(e.target.value)}
-                required
-              />
-            </div>
-          )}
-        </Field>
+        <AlertaErro mensagem={erro} />
+        <CampoConta
+          rotulo="Nova senha"
+          icone={<KeyRound aria-hidden />}
+          dica={dicaSenha(senha)}
+          type="password"
+          autoComplete="new-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          required
+        />
+        <CampoConta
+          rotulo="Confirme a nova senha"
+          icone={<KeyRound aria-hidden />}
+          type="password"
+          autoComplete="new-password"
+          value={confirmacao}
+          onChange={(e) => setConfirmacao(e.target.value)}
+          required
+        />
         <LoadingButton
           type="submit"
           className="btn btn-primary btn-lg btn-block"

@@ -14,3 +14,19 @@ export function useDocumentTitle(title: string | undefined) {
     document.title = title ? `${title} · ViajaJunto` : 'ViajaJunto';
   }, [title]);
 }
+
+/** Preferência do sistema por menos movimento (acompanha mudanças em tempo real). */
+export function useMovimentoReduzido(): boolean {
+  const consulta = '(prefers-reduced-motion: reduce)';
+  const [reduzido, setReduzido] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.(consulta).matches === true,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia?.(consulta);
+    if (!mq) return;
+    const aoMudar = () => setReduzido(mq.matches);
+    mq.addEventListener('change', aoMudar);
+    return () => mq.removeEventListener('change', aoMudar);
+  }, []);
+  return reduzido;
+}
