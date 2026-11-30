@@ -202,9 +202,12 @@ export function tripadvisor({ chave, pastaCache, baseUrl = 'https://terra.tripad
     }
     try {
       const { itens } = JSON.parse(await lerCorpo(req)) as { itens?: ItemTripadvisor[] };
-      const validos = (itens ?? [])
-        .filter((i) => i && i.chave && i.nome && i.destino && /^[A-Za-z]{2}$/.test(i.pais ?? ''))
-        .slice(0, MAX_ITENS);
+      if ((itens ?? []).length > MAX_ITENS) {
+        return responder(res, 413, { detail: `Envie no máximo ${MAX_ITENS} itens por pedido.` });
+      }
+      const validos = (itens ?? []).filter(
+        (i) => i && i.chave && i.nome && i.destino && /^[A-Za-z]{2}$/.test(i.pais ?? ''),
+      );
       const porChave = new Map<string, number | null>();
       for (const item of validos) porChave.set(item.chave, await idDoItem(item));
       const unicos = [...new Set([...porChave.values()].filter((id): id is number => id !== null))];

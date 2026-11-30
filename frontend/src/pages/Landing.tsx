@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   CalendarDays,
-  MapPin,
   PiggyBank,
   Route,
   Search,
@@ -228,7 +227,10 @@ function Ranking({
     queryFn: () => catalogoApi.atividades({ tamanho_pagina: 100 }),
     staleTime: 5 * 60_000,
   });
-  const idsPopulares = new Set(noCatalogo.values());
+  // Só as atividades dos destinos do ranking: cada local consultado é cobrado.
+  const idsPopulares = new Set(
+    POPULARES.map((l) => noCatalogo.get(l.chave)).filter((id): id is number => id !== undefined),
+  );
   const doRanking = (atividades.data?.itens ?? []).filter((a) => idsPopulares.has(a.destino.id));
   const notasTa = useNotasTripadvisor(doRanking.map(itemDaAtividade));
   const notas = new Map<number, { nota: number; avaliacoes: number }>();

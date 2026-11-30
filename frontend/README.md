@@ -67,6 +67,32 @@ e os países visitados (Argentina, Brasil, Japão e México) já aparecem preenc
 as contas usam a senha `DemoViaja123!`; Elisa (`vazio.demo`) e Felipe (`descartavel.demo`)
 não são tocados.
 
+### Avaliações do Tripadvisor
+
+As notas de atividades e destinos vêm da [Tripadvisor Terra API](https://docs.terra.tripadvisor.com)
+(a Content API antiga foi desligada em 31/08/2026). Para ativá-las:
+
+1. Crie uma conta em <https://www.tripadvisor.com/developers>, escolha o plano **Discover** e
+   gere uma chave em “Create API Key”.
+2. Crie `frontend/.env.local` (ignorado pelo git) com `TRIPADVISOR_API_KEY=<sua chave>`.
+3. Reinicie o `npm run dev`.
+
+Sem a chave, as notas simplesmente não aparecem (a interface avisa em desenvolvimento).
+
+Como funciona: o servidor do Vite (`server/tripadvisor.ts`) faz as chamadas com a chave, que
+nunca vai para o navegador. Para cada atividade do catálogo ele busca o local equivalente na
+Tripadvisor (nome, país e categoria) e guarda **somente o ID** em `.cache/tripadvisor-ids.json`,
+única informação que a política da Tripadvisor permite armazenar. As notas são buscadas a cada
+visita, em uma única chamada em lote. A nota de um destino é a média das notas das suas
+atividades, ponderada pelo número de avaliações.
+
+Custos e limites (plano Discover): cada local devolvido é cobrado, os primeiros 1.000 são grátis
+por conta e depois custam cerca de US$ 0,015 cada; a busca de IDs é limitada a 1 por segundo,
+então a primeira visita a uma lista nova demora alguns segundos. A página inicial consulta ~32
+atividades por visita. A exibição segue a exigência de crédito: nota, número de avaliações e
+link para o Tripadvisor. Antes de publicar, inclua o logotipo oficial conforme as
+[diretrizes da marca](https://tripadvisor.mediaroom.com/logo-guidelines).
+
 ### Fotos
 
 As fotos do Unsplash usadas no globo e nas capas ficam também em `public/fotos/`, e o

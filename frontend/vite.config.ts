@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
       tripadvisor({
         chave: env.TRIPADVISOR_API_KEY || undefined,
         baseUrl: env.TRIPADVISOR_BASE_URL || undefined,
-        pastaCache: path.resolve(process.cwd(), '.cache'),
+        pastaCache: env.TRIPADVISOR_CACHE_DIR || path.resolve(process.cwd(), '.cache'),
       }),
     ],
     server: {

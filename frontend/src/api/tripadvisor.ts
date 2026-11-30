@@ -33,7 +33,17 @@ export function itemDaAtividade(a: DadosAtividadeCatalogo): ItemTripadvisor {
   };
 }
 
+const ITENS_POR_PEDIDO = 50; // o servidor aceita até 60
+
 export async function buscarNotasTripadvisor(itens: ItemTripadvisor[]): Promise<NotasTripadvisor> {
+  const notas: NotasTripadvisor = {};
+  for (let i = 0; i < itens.length; i += ITENS_POR_PEDIDO) {
+    Object.assign(notas, await buscarLote(itens.slice(i, i + ITENS_POR_PEDIDO)));
+  }
+  return notas;
+}
+
+async function buscarLote(itens: ItemTripadvisor[]): Promise<NotasTripadvisor> {
   const resposta = await fetch('/tripadvisor/avaliacoes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
