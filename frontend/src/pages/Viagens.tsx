@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, ChevronRight, Luggage, Plus, Route, Users } from 'lucide-react';
-import { roteiroApi, usuarioApi, viagemApi } from '../api/endpoints';
+import { viagemApi } from '../api/endpoints';
 import type { ItemListaViagem } from '../api/types';
 import { ICONE_TIPO_VIAGEM } from '../components/icons';
 import { Empty, Glass, Photo, Segmented } from '../components/ui';
@@ -12,16 +12,10 @@ import { fotoDoDestino, fotoGrandeDoDestino } from '../utils/featured';
 import { daysUntil, formatRange, plural, toISODate, today, tripDays } from '../utils/format';
 import { useDocumentTitle } from '../utils/hooks';
 import { lerTiposViagem, PERFIL, STATUS_VIAGEM, TIPO_VIAGEM } from '../utils/labels';
+import { chaves } from '../api/chaves';
+import { usePaisesVisitados, useRoteiro } from '../api/consultas';
 
 type Filtro = 'todas' | 'minhas' | 'compartilhadas';
-
-function useRoteiro(viagemId: number) {
-  return useQuery({
-    queryKey: ['roteiro', viagemId],
-    queryFn: () => roteiroApi.listar(viagemId),
-    staleTime: 60_000,
-  });
-}
 
 function Contagem({ inicio }: { inicio: string }) {
   const dias = daysUntil(inicio);
@@ -108,13 +102,13 @@ export default function Viagens() {
   const [criando, setCriando] = useState(false);
 
   const lista = useInfiniteQuery({
-    queryKey: ['viagens', 'lista'],
+    queryKey: chaves.viagensLista(),
     queryFn: ({ pageParam }) => viagemApi.listar(pageParam, 100),
     initialPageParam: 1,
     getNextPageParam: (ultima) => (ultima.tem_proxima ? ultima.pagina + 1 : undefined),
   });
 
-  const paises = useQuery({ queryKey: ['paises-visitados'], queryFn: usuarioApi.paisesVisitados });
+  const paises = usePaisesVisitados();
 
   const todas = useMemo(() => lista.data?.pages.flatMap((p) => p.itens) ?? [], [lista.data]);
 

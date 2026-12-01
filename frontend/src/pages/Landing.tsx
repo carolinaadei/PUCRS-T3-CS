@@ -1,6 +1,5 @@
 import { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   CalendarDays,
@@ -9,7 +8,6 @@ import {
   Search,
   UserPlus,
 } from 'lucide-react';
-import { catalogoApi } from '../api/endpoints';
 import { agregarNotas, itemDaAtividade } from '../api/tripadvisor';
 import {
   CreditoTripadvisor,
@@ -28,6 +26,7 @@ import {
   montarLugaresGlobo,
   type LugarGlobo,
 } from '../utils/featured';
+import { useAtividadesCatalogo, useDestinosCatalogo } from '../api/consultas';
 
 function GlobePlaceholder() {
   return <div className="globe-placeholder" aria-hidden />;
@@ -222,11 +221,7 @@ function Ranking({
   );
   // Nota de cada destino: média, ponderada pelo nº de avaliações, das notas da
   // Tripadvisor para as atividades do destino no catálogo.
-  const atividades = useQuery({
-    queryKey: ['catalogo', 'atividades', 'todas'],
-    queryFn: () => catalogoApi.atividades({ tamanho_pagina: 100 }),
-    staleTime: 5 * 60_000,
-  });
+  const atividades = useAtividadesCatalogo({ tamanho_pagina: 100 }, { staleTime: 5 * 60_000 });
   // Só as atividades dos destinos do ranking: cada local consultado é cobrado.
   const idsPopulares = new Set(
     POPULARES.map((l) => noCatalogo.get(l.chave)).filter((id): id is number => id !== undefined),
@@ -301,11 +296,7 @@ function Ranking({
 
 export default function Landing() {
   const [foco, setFoco] = useState<Foco>(null);
-  const destinos = useQuery({
-    queryKey: ['catalogo', 'destinos', 'globo'],
-    queryFn: () => catalogoApi.destinos({ tamanho_pagina: 100 }),
-    staleTime: 5 * 60_000,
-  });
+  const destinos = useDestinosCatalogo({ tamanho_pagina: 100 }, { staleTime: 5 * 60_000 });
   const lugares = useMemo(
     () => (destinos.data ? montarLugaresGlobo(destinos.data.itens) : LUGARES_INSPIRACAO),
     [destinos.data],

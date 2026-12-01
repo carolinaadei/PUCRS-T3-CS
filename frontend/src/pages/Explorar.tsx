@@ -8,7 +8,7 @@ import { AtividadeCatalogoSheet } from '../components/AtividadeCatalogoSheet';
 import { itemDaAtividade } from '../api/tripadvisor';
 import {
   CreditoTripadvisor,
-  NotaTripadvisor,
+  NotaDaAtividade,
   tripadvisorIndisponivel,
   useNotasTripadvisor,
 } from '../components/NotaTripadvisor';
@@ -180,23 +180,13 @@ function Atividades({ busca }: { busca: string }) {
                 <span className="footnote secondary truncate">
                   {a.destino.nome}, {countryName(a.destino.pais_codigo)}
                 </span>
-                {(() => {
-                  const nota = notas.data?.[String(a.id)];
-                  if (nota) {
-                    return (
-                      <span className="footnote">
-                        <NotaTripadvisor
-                          nota={nota.nota}
-                          avaliacoes={nota.avaliacoes}
-                          icone={nota.icone}
-                          compacta
-                        />
-                      </span>
-                    );
-                  }
-                  if (notas.isFetching) return <span className="skeleton rank-nota-carregando" aria-hidden />;
-                  return notas.data ? <span className="footnote tertiary">Sem nota no Tripadvisor</span> : null;
-                })()}
+                <span className="footnote">
+                  <NotaDaAtividade
+                    consulta={notas}
+                    atividadeId={a.id}
+                    vazio={<span className="tertiary">Sem nota no Tripadvisor</span>}
+                  />
+                </span>
               </span>
             </Glass>
           ))}

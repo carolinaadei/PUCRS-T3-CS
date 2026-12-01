@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
   ChevronLeft,
@@ -15,12 +14,10 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { membrosApi, roteiroApi, viagemApi } from '../../api/endpoints';
-import type { PerfilViagem } from '../../api/types';
+import { useExcluirViagem, usePapelNaViagem, useRoteiro, useViagem } from '../../api/consultas';
 import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { Avatar, Empty, Glass, PageLoader, Photo, Segmented, useDismiss } from '../../components/ui';
 import { ViagemSheet } from '../../components/ViagemSheet';
-import { useAuth } from '../../state/auth';
 import { useToast } from '../../state/toast';
 import { fotoGrandeDoDestino, FOTOS } from '../../utils/featured';
 import { daysUntil, formatRange, plural, tripDays } from '../../utils/format';
@@ -98,36 +95,20 @@ function MenuViagem({
 export default function ViagemDetalhe() {
   const { id } = useParams();
   const viagemId = Number(id);
-  const { usuario } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
-  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const abaParam = params.get('aba') as Aba | null;
   const aba: Aba = abaParam && ABAS.includes(abaParam) ? abaParam : 'roteiro';
   const [editando, setEditando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
 
-  const viagem = useQuery({
-    queryKey: ['viagem', viagemId],
-    queryFn: () => viagemApi.consultar(viagemId),
-    enabled: Number.isFinite(viagemId),
-  });
-  const membros = useQuery({
-    queryKey: ['membros', viagemId],
-    queryFn: () => membrosApi.listar(viagemId),
-    enabled: viagem.isSuccess,
-  });
-  const roteiro = useQuery({
-    queryKey: ['roteiro', viagemId],
-    queryFn: () => roteiroApi.listar(viagemId),
-    enabled: viagem.isSuccess,
-  });
+  const viagem = useViagem(viagemId);
+  const { perfil, podeEditar, ehCriador, membros } = usePapelNaViagem(viagem.data);
+  const roteiro = useRoteiro(viagemId, { enabled: viagem.isSuccess });
 
-  const excluir = useMutation({
-    mutationFn: () => viagemApi.excluir(viagemId),
+  const excluir = useExcluirViagem({
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['viagens'] });
       toast.sucesso('Viagem excluída.');
       navigate('/viagens', { replace: true });
     },
@@ -156,10 +137,6 @@ export default function ViagemDetalhe() {
   }
 
   const v = viagem.data;
-  const ehCriador = v.criador_id === usuario?.id;
-  const perfil: PerfilViagem =
-    ehCriador ? 'criador' : (membros.data?.find((m) => m.usuario_id === usuario?.id)?.papel ?? 'visualizador');
-  const podeEditar = perfil === 'criador' || perfil === 'editor';
   const ctx: ContextoViagem = { viagem: v, perfil, podeEditar, ehCriador };
 
   const primeira = roteiro.data?.[0];
@@ -260,7 +237,7 @@ export default function ViagemDetalhe() {
         titulo="Excluir esta viagem?"
         confirmar="Excluir viagem"
         carregando={excluir.isPending}
-        onConfirmar={() => excluir.mutate()}
+        onConfirmar={() => excluir.mutate(v.id)}
       >
         “{v.nome}” será apagada para todos, com roteiro, atividades, orçamento e participantes. Essa
         ação não pode ser desfeita.

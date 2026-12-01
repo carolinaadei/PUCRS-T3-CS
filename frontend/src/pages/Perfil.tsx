@@ -1,12 +1,12 @@
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Globe, KeyRound, Trash, TriangleExclamationPoint, User } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { Globe, KeyRound, Trash, User } from 'lucide-react';
 import { ApiError, mensagemDeErro } from '../api/client';
 import { usuarioApi } from '../api/endpoints';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { VisitedGlobe } from '../components/globe';
-import { Avatar, Field, Glass, LoadingButton } from '../components/ui';
+import { AlertaErro, Avatar, Field, Glass, LoadingButton } from '../components/ui';
 import { useAuth } from '../state/auth';
 import { useToast } from '../state/toast';
 import { countryName, formatDate, formatLongDate } from '../utils/format';
@@ -21,6 +21,7 @@ import {
   erroSenha,
   validarCampos,
 } from '../utils/validacao';
+import { usePaisesVisitados } from '../api/consultas';
 
 function DadosConta() {
   const { usuario, atualizarUsuario } = useAuth();
@@ -122,12 +123,7 @@ function TrocarSenha() {
         }}
         noValidate
       >
-        {erro && (
-          <div className="alert alert-danger" role="alert">
-            <TriangleExclamationPoint aria-hidden />
-            <span>{erro}</span>
-          </div>
-        )}
+        <AlertaErro mensagem={erro} />
         <div className="form-grid">
           <Field label="Senha atual">
             {(p) => (
@@ -221,7 +217,7 @@ function ExcluirConta() {
 export default function Perfil() {
   useDocumentTitle('Perfil');
   const { usuario } = useAuth();
-  const paises = useQuery({ queryKey: ['paises-visitados'], queryFn: usuarioApi.paisesVisitados });
+  const paises = usePaisesVisitados();
   if (!usuario) return null;
   const lista = paises.data?.paises ?? [];
 

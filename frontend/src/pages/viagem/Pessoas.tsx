@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Crown, Eye, Mail, Pencil, Send, Trash, X } from 'lucide-react';
 import { ApiError, mensagemDeErro } from '../../api/client';
 import { membrosApi } from '../../api/endpoints';
@@ -11,6 +11,8 @@ import { useToast } from '../../state/toast';
 import { formatDate, relativeTime } from '../../utils/format';
 import { PERFIL } from '../../utils/labels';
 import type { ContextoViagem } from './contexto';
+import { chaves } from '../../api/chaves';
+import { useConvites, useMembros } from '../../api/consultas';
 
 /** Tudo numa única lista: convidar, quem vai e convites pendentes. */
 export function AbaPessoas({ viagem, ehCriador, destacarConvite }: ContextoViagem & { destacarConvite?: boolean }) {
@@ -21,17 +23,13 @@ export function AbaPessoas({ viagem, ehCriador, destacarConvite }: ContextoViage
   const [erro, setErro] = useState<string | null>(null);
   const [remover, setRemover] = useState<Membro | null>(null);
 
-  const membros = useQuery({ queryKey: ['membros', viagem.id], queryFn: () => membrosApi.listar(viagem.id) });
-  const convites = useQuery({
-    queryKey: ['convites', viagem.id],
-    queryFn: () => membrosApi.convites(viagem.id),
-    enabled: ehCriador,
-  });
+  const membros = useMembros(viagem.id);
+  const convites = useConvites(viagem.id, { enabled: ehCriador });
 
   const convidar = useMutation({
     mutationFn: (e: string) => membrosApi.convidar(viagem.id, e),
     onSuccess: (c) => {
-      queryClient.invalidateQueries({ queryKey: ['convites', viagem.id] });
+      queryClient.invalidateQueries({ queryKey: chaves.convites(viagem.id) });
       setEmail('');
       toast.sucesso(`Convite enviado para ${c.email}.`);
     },
@@ -44,7 +42,7 @@ export function AbaPessoas({ viagem, ehCriador, destacarConvite }: ContextoViage
   const cancelar = useMutation({
     mutationFn: (id: number) => membrosApi.cancelarConvite(viagem.id, id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['convites', viagem.id] });
+      queryClient.invalidateQueries({ queryKey: chaves.convites(viagem.id) });
       toast.sucesso('Convite cancelado. O link deixou de funcionar.');
     },
     onError: toast.erro,
@@ -53,7 +51,7 @@ export function AbaPessoas({ viagem, ehCriador, destacarConvite }: ContextoViage
   const alterarPapel = useMutation({
     mutationFn: ({ id, papel }: { id: number; papel: PapelMembro }) => membrosApi.alterarPapel(viagem.id, id, papel),
     onSuccess: (m) => {
-      queryClient.invalidateQueries({ queryKey: ['membros', viagem.id] });
+      queryClient.invalidateQueries({ queryKey: chaves.membros(viagem.id) });
       toast.sucesso(`${m.nome} agora é ${PERFIL[m.papel].label.toLowerCase()}.`);
     },
     onError: toast.erro,
@@ -62,7 +60,7 @@ export function AbaPessoas({ viagem, ehCriador, destacarConvite }: ContextoViage
   const removerMembro = useMutation({
     mutationFn: (m: Membro) => membrosApi.remover(viagem.id, m.usuario_id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['membros', viagem.id] });
+      queryClient.invalidateQueries({ queryKey: chaves.membros(viagem.id) });
       setRemover(null);
       toast.sucesso('Pessoa removida da viagem.');
     },

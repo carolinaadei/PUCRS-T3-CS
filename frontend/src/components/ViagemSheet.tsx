@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { TriangleExclamationPoint } from 'lucide-react';
 import { mensagemDeErro } from '../api/client';
+import { useInvalidarViagem } from '../api/consultas';
 import { viagemApi } from '../api/endpoints';
 import type { StatusViagem, Viagem } from '../api/types';
 import { addDays, plural, toISODate, today, tripDays } from '../utils/format';
 import { salvarTipoViagem, STATUS_VIAGEM, TIPO_VIAGEM, type TipoViagem } from '../utils/labels';
 import { ICONE_TIPO_VIAGEM } from './icons';
-import { Field, LoadingButton, Segmented, Sheet } from './ui';
+import { AlertaErro, Field, LoadingButton, Segmented, Sheet } from './ui';
+import { chaves } from '../api/chaves';
 
 interface ViagemSheetProps {
   open: boolean;
@@ -19,6 +20,7 @@ interface ViagemSheetProps {
 
 export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps) {
   const queryClient = useQueryClient();
+  const invalidarViagem = useInvalidarViagem();
   const editando = Boolean(viagem);
   const [tipo, setTipo] = useState<TipoViagem>('amigos');
   const [nome, setNome] = useState('');
@@ -65,8 +67,8 @@ export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps
           }),
     onSuccess: (salva) => {
       if (!viagem) salvarTipoViagem(salva.id, tipo);
-      queryClient.invalidateQueries({ queryKey: ['viagens'] });
-      queryClient.setQueryData(['viagem', salva.id], salva);
+      queryClient.setQueryData(chaves.viagem(salva.id), salva);
+      invalidarViagem(salva.id);
       onSalva?.(salva, viagem ? undefined : tipo);
       onClose();
     },
@@ -102,12 +104,7 @@ export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps
       }
     >
       <form id="viagem-form" className="stack gap-5" onSubmit={enviar} noValidate>
-        {erro && (
-          <div className="alert alert-danger" role="alert">
-            <TriangleExclamationPoint aria-hidden />
-            <span>{erro}</span>
-          </div>
-        )}
+        <AlertaErro mensagem={erro} />
 
         {!editando && (
           <fieldset className="tipo-fieldset">

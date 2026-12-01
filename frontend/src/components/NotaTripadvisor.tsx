@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Star } from 'lucide-react';
 import {
@@ -92,4 +93,35 @@ export function CreditoTripadvisor({ indisponivel }: { indisponivel?: boolean })
       </a>
     </span>
   );
+}
+
+/**
+ * Nota de uma atividade dentro de uma consulta em lote: a nota, um esqueleto
+ * enquanto carrega, ou `vazio` quando a Tripadvisor não tem o local.
+ */
+export function NotaDaAtividade({
+  consulta,
+  atividadeId,
+  vazio = null,
+  detalhada = false,
+}: {
+  consulta: ReturnType<typeof useNotasTripadvisor>;
+  atividadeId: number;
+  vazio?: ReactNode;
+  detalhada?: boolean;
+}) {
+  const nota = consulta.data?.[String(atividadeId)];
+  if (nota) {
+    return (
+      <NotaTripadvisor
+        nota={nota.nota}
+        avaliacoes={nota.avaliacoes}
+        icone={nota.icone}
+        url={detalhada ? nota.url : undefined}
+        compacta={!detalhada}
+      />
+    );
+  }
+  if (consulta.isFetching) return <span className="skeleton rank-nota-carregando" aria-hidden />;
+  return consulta.data ? <>{vazio}</> : null;
 }

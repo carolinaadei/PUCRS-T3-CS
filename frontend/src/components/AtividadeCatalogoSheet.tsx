@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
 import { MapPin, MessageSquare } from 'lucide-react';
-import { catalogoApi } from '../api/endpoints';
 import { countryName, relativeTime } from '../utils/format';
 import { CATEGORIA_ATIVIDADE } from '../utils/labels';
 import { Avatar, Photo, Sheet, Spinner, Stars } from './ui';
@@ -11,6 +9,7 @@ import {
   tripadvisorIndisponivel,
   useNotasTripadvisor,
 } from './NotaTripadvisor';
+import { useAtividadeCatalogo } from '../api/consultas';
 
 /** Detalhe público de uma atividade do catálogo, com média e avaliações recentes. */
 export function AtividadeCatalogoSheet({
@@ -20,11 +19,7 @@ export function AtividadeCatalogoSheet({
   atividadeId: number | null;
   onClose: () => void;
 }) {
-  const consulta = useQuery({
-    queryKey: ['catalogo', 'atividade', atividadeId],
-    queryFn: () => catalogoApi.atividade(atividadeId!),
-    enabled: atividadeId !== null,
-  });
+  const consulta = useAtividadeCatalogo(atividadeId);
   const a = consulta.data;
   const notas = useNotasTripadvisor(a ? [itemDaAtividade(a)] : []);
   const notaTa = a ? notas.data?.[String(a.id)] : null;

@@ -8,6 +8,7 @@ import { Empty, Glass, PageLoader } from '../components/ui';
 import { useAuth } from '../state/auth';
 import { useToast } from '../state/toast';
 import { useDocumentTitle } from '../utils/hooks';
+import { chaves } from '../api/chaves';
 
 function mensagem(e: unknown): string {
   if (e instanceof ApiError) {
@@ -37,7 +38,7 @@ export default function Convite() {
     membrosApi
       .aceitar(token)
       .then((viagem) => {
-        queryClient.invalidateQueries({ queryKey: ['viagens'] });
+        queryClient.invalidateQueries({ queryKey: chaves.viagens() });
         toast.sucesso(`Você entrou em “${viagem.nome}”.`);
         navigate(`/viagens/${viagem.id}`, { replace: true });
       })

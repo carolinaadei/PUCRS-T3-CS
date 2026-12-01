@@ -1,14 +1,13 @@
 import { Suspense, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Info, Map as MapIcon } from 'lucide-react';
-import { viagemApi } from '../../api/endpoints';
 import { TripGlobe, type ParadaGlobo } from '../../components/globe';
 import { Empty } from '../../components/ui';
 import { formatRange, plural } from '../../utils/format';
 import type { ContextoViagem } from './contexto';
+import { useMapa } from '../../api/consultas';
 
 export function AbaMapa({ viagem }: ContextoViagem) {
-  const mapa = useQuery({ queryKey: ['mapa', viagem.id], queryFn: () => viagemApi.mapa(viagem.id) });
+  const mapa = useMapa(viagem.id);
   const paradas = mapa.data?.paradas ?? [];
 
   const comCoordenadas = useMemo<ParadaGlobo[]>(

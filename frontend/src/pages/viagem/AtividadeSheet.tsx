@@ -1,22 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, TriangleExclamationPoint } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Check } from 'lucide-react';
 import { itemDaAtividade } from '../../api/tripadvisor';
 import { NotaTripadvisor, useNotasTripadvisor } from '../../components/NotaTripadvisor';
 import { mensagemDeErro } from '../../api/client';
-import { atividadesApi, catalogoApi } from '../../api/endpoints';
+import { useAtividadesCatalogo, useInvalidarViagem } from '../../api/consultas';
+import { atividadesApi } from '../../api/endpoints';
 import type { AtividadeViagem, DestinoViagem, StatusAtividade } from '../../api/types';
 import { ICONE_CATEGORIA } from '../../components/icons';
-import { Field, LoadingButton, Photo, Segmented, Sheet, Spinner, StarsInput } from '../../components/ui';
+import { AlertaErro, Field, LoadingButton, Photo, Segmented, Sheet, Spinner, StarsInput } from '../../components/ui';
 import { formatMoney, formatTime, parseMoneyInput } from '../../utils/format';
 import { CATEGORIA_ATIVIDADE, STATUS_ATIVIDADE } from '../../utils/labels';
+import { chaves } from '../../api/chaves';
 
 type StatusEntrada = Exclude<StatusAtividade, 'cancelada'>;
 
-function invalidarViagem(queryClient: ReturnType<typeof useQueryClient>, viagemId: number) {
-  queryClient.invalidateQueries({ queryKey: ['atividades', viagemId] });
-  queryClient.invalidateQueries({ queryKey: ['orcamento', viagemId] });
-}
 
 export function AtividadeSheet({
   open,
@@ -29,7 +27,6 @@ export function AtividadeSheet({
   parada: DestinoViagem;
   atividade?: AtividadeViagem;
 }) {
-  const queryClient = useQueryClient();
   const editando = Boolean(atividade);
   const [catalogoId, setCatalogoId] = useState<number | null>(null);
   const [data, setData] = useState('');
@@ -39,12 +36,11 @@ export function AtividadeSheet({
   const [status, setStatus] = useState<StatusEntrada>('pendente');
   const [erro, setErro] = useState<string | null>(null);
 
-  const catalogo = useQuery({
-    queryKey: ['catalogo', 'atividades', 'destino', parada.destino_catalogo_id],
-    queryFn: () =>
-      catalogoApi.atividades({ destino_catalogo_id: parada.destino_catalogo_id, tamanho_pagina: 100 }),
-    enabled: open && !editando,
-  });
+  const catalogo = useAtividadesCatalogo(
+    { destino_catalogo_id: parada.destino_catalogo_id, tamanho_pagina: 100 },
+    { enabled: open && !editando },
+  );
+  const invalidarViagem = useInvalidarViagem();
   const notas = useNotasTripadvisor((catalogo.data?.itens ?? []).map(itemDaAtividade));
 
   useEffect(() => {
@@ -82,7 +78,7 @@ export function AtividadeSheet({
         : atividadesApi.criar(parada.viagem_id, parada.id, { catalogo_atividade_id: catalogoId!, ...dados });
     },
     onSuccess: () => {
-      invalidarViagem(queryClient, parada.viagem_id);
+      invalidarViagem(parada.viagem_id);
       onClose();
     },
     onError: (e) => setErro(mensagemDeErro(e)),
@@ -118,12 +114,7 @@ export function AtividadeSheet({
       }
     >
       <form id="atividade-form" className="stack gap-5" onSubmit={enviar} noValidate>
-        {erro && (
-          <div className="alert alert-danger" role="alert">
-            <TriangleExclamationPoint aria-hidden />
-            <span>{erro}</span>
-          </div>
-        )}
+        <AlertaErro mensagem={erro} />
 
         {!editando && (
           <div className="pick-list" role="listbox" aria-label="Atividades do catálogo">
@@ -271,7 +262,7 @@ export function AvaliarSheet({
         comentario.trim() || null,
       ),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['catalogo'] });
+      queryClient.invalidateQueries({ queryKey: chaves.catalogo() });
       onAvaliada?.();
       onClose();
     },
@@ -302,12 +293,7 @@ export function AvaliarSheet({
       }
     >
       <div className="stack gap-4" style={{ alignItems: 'center', textAlign: 'center' }}>
-        {erro && (
-          <div className="alert alert-danger" role="alert" style={{ alignSelf: 'stretch' }}>
-            <TriangleExclamationPoint aria-hidden />
-            <span>{erro}</span>
-          </div>
-        )}
+        <AlertaErro mensagem={erro} />
         <StarsInput value={nota} onChange={setNota} />
         <textarea
           className="textarea"

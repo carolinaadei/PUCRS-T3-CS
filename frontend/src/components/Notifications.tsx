@@ -16,6 +16,7 @@ import { notificacoesApi } from '../api/endpoints';
 import type { Notificacao, TipoNotificacao } from '../api/types';
 import { relativeTime } from '../utils/format';
 import { Glass, Spinner, useDismiss } from './ui';
+import { chaves } from '../api/chaves';
 
 const ICONE: Record<TipoNotificacao, LucideIcon> = {
   membro_entrou: UserPlus,
@@ -35,18 +36,18 @@ export function NotificationsBell() {
 
   // A API recomenda polling leve do contador a cada 30–60 s.
   const contagem = useQuery({
-    queryKey: ['notificacoes', 'contagem'],
+    queryKey: chaves.notificacoesContagem(),
     queryFn: notificacoesApi.contagem,
     refetchInterval: 45_000,
   });
 
   const lista = useQuery({
-    queryKey: ['notificacoes', 'lista'],
+    queryKey: chaves.notificacoesLista(),
     queryFn: () => notificacoesApi.listar(1, 15),
     enabled: aberto,
   });
 
-  const invalidar = () => queryClient.invalidateQueries({ queryKey: ['notificacoes'] });
+  const invalidar = () => queryClient.invalidateQueries({ queryKey: chaves.notificacoes() });
 
   const marcarLida = useMutation({
     mutationFn: (id: number) => notificacoesApi.marcarLida(id),

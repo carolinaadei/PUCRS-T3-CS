@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, Pencil, TriangleExclamationPoint } from 'lucide-react';
 import { orcamentoApi } from '../../api/endpoints';
 import { ICONE_CATEGORIA } from '../../components/icons';
@@ -8,6 +8,8 @@ import { useToast } from '../../state/toast';
 import { formatMoney, formatPercent, parseMoneyInput, toNumber } from '../../utils/format';
 import { CATEGORIA_ATIVIDADE } from '../../utils/labels';
 import type { ContextoViagem } from './contexto';
+import { chaves } from '../../api/chaves';
+import { useOrcamento } from '../../api/consultas';
 
 export function AbaOrcamento({ viagem, podeEditar }: ContextoViagem) {
   const queryClient = useQueryClient();
@@ -16,7 +18,7 @@ export function AbaOrcamento({ viagem, podeEditar }: ContextoViagem) {
   const [valor, setValor] = useState('');
   const [erro, setErro] = useState<string | null>(null);
 
-  const resumo = useQuery({ queryKey: ['orcamento', viagem.id], queryFn: () => orcamentoApi.consultar(viagem.id) });
+  const resumo = useOrcamento(viagem.id);
 
   useEffect(() => {
     if (resumo.data?.orcamento_total) setValor(resumo.data.orcamento_total.replace('.', ','));
@@ -25,7 +27,7 @@ export function AbaOrcamento({ viagem, podeEditar }: ContextoViagem) {
   const definir = useMutation({
     mutationFn: (decimal: string) => orcamentoApi.definir(viagem.id, decimal),
     onSuccess: (novo) => {
-      queryClient.setQueryData(['orcamento', viagem.id], novo);
+      queryClient.setQueryData(chaves.orcamento(viagem.id), novo);
       setEditando(false);
       toast.sucesso('Orçamento atualizado.');
     },

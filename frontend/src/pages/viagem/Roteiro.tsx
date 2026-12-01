@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, BedDouble, Pencil, Plus, Route, Star, Trash } from 'lucide-react';
-import { atividadesApi, orcamentoApi, roteiroApi } from '../../api/endpoints';
+import { useAtividadesDaParada, useInvalidarViagem, useOrcamento, useRoteiro } from '../../api/consultas';
+import { atividadesApi, roteiroApi } from '../../api/endpoints';
 import type { AtividadeViagem, DestinoViagem } from '../../api/types';
 import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ICONE_CATEGORIA } from '../../components/icons';
@@ -25,6 +26,7 @@ import {
 import { CATEGORIA_ATIVIDADE, PROXIMO_STATUS_ATIVIDADE, STATUS_ATIVIDADE } from '../../utils/labels';
 import { AtividadeSheet, AvaliarSheet } from './AtividadeSheet';
 import type { ContextoViagem } from './contexto';
+import { chaves } from '../../api/chaves';
 
 function LinhaAtividade({
   atividade,
@@ -51,7 +53,7 @@ function LinhaAtividade({
       }),
     onSuccess: (nova) => {
       queryClient.setQueryData<AtividadeViagem[]>(
-        ['atividades', atividade.viagem_id, atividade.destino_viagem_id],
+        chaves.atividades(atividade.viagem_id, atividade.destino_viagem_id),
         (lista) => lista?.map((a) => (a.id === nova.id ? nova : a)),
       );
       if (nova.status === 'concluida') toast.info('Concluída! Que tal deixar uma avaliação?');
@@ -125,22 +127,18 @@ function Parada({
   onEditar: () => void;
   onRemover: () => void;
 }) {
-  const queryClient = useQueryClient();
   const toast = useToast();
+  const invalidarViagem = useInvalidarViagem();
   const [sheet, setSheet] = useState<{ atividade?: AtividadeViagem } | null>(null);
   const [remover, setRemover] = useState<AtividadeViagem | null>(null);
   const [avaliar, setAvaliar] = useState<AtividadeViagem | null>(null);
 
-  const atividades = useQuery({
-    queryKey: ['atividades', parada.viagem_id, parada.id],
-    queryFn: () => atividadesApi.listar(parada.viagem_id, parada.id),
-  });
+  const atividades = useAtividadesDaParada(parada.viagem_id, parada.id);
 
   const removerAtividade = useMutation({
     mutationFn: (a: AtividadeViagem) => atividadesApi.remover(a.viagem_id, a.destino_viagem_id, a.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['atividades', parada.viagem_id] });
-      queryClient.invalidateQueries({ queryKey: ['orcamento', parada.viagem_id] });
+      invalidarViagem(parada.viagem_id);
       setRemover(null);
       toast.sucesso('Atividade removida do roteiro.');
     },
@@ -256,15 +254,17 @@ export function AbaRoteiro({ viagem, podeEditar }: ContextoViagem) {
   const [editar, setEditar] = useState<DestinoViagem | null>(null);
   const [remover, setRemover] = useState<DestinoViagem | null>(null);
 
-  const roteiro = useQuery({ queryKey: ['roteiro', viagem.id], queryFn: () => roteiroApi.listar(viagem.id) });
-  const orcamento = useQuery({ queryKey: ['orcamento', viagem.id], queryFn: () => orcamentoApi.consultar(viagem.id) });
+  const invalidarViagem = useInvalidarViagem();
+  const roteiro = useRoteiro(viagem.id);
+  const orcamento = useOrcamento(viagem.id);
   const paradas = roteiro.data ?? [];
 
   const reordenar = useMutation({
     mutationFn: (ids: number[]) => roteiroApi.reordenar(viagem.id, ids),
     onSuccess: (lista) => {
-      queryClient.setQueryData(['roteiro', viagem.id], lista);
-      queryClient.invalidateQueries({ queryKey: ['mapa', viagem.id] });
+      // Mostra a nova ordem na hora; o resto da viagem (mapa) é recarregado.
+      queryClient.setQueryData(chaves.roteiro(viagem.id), lista);
+      invalidarViagem(viagem.id);
     },
     onError: toast.erro,
   });
@@ -272,9 +272,7 @@ export function AbaRoteiro({ viagem, podeEditar }: ContextoViagem) {
   const removerParada = useMutation({
     mutationFn: (p: DestinoViagem) => roteiroApi.remover(viagem.id, p.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['roteiro', viagem.id] });
-      queryClient.invalidateQueries({ queryKey: ['orcamento', viagem.id] });
-      queryClient.invalidateQueries({ queryKey: ['mapa', viagem.id] });
+      invalidarViagem(viagem.id);
       setRemover(null);
       toast.sucesso('Parada removida.');
     },
@@ -353,10 +351,7 @@ export function AbaRoteiro({ viagem, podeEditar }: ContextoViagem) {
         onClose={() => setNova(false)}
         viagem={viagem}
         chegadaSugerida={ultimaSaida}
-        onSalva={(p) => {
-          toast.sucesso(`${p.destino.nome} entrou no roteiro.`);
-          queryClient.invalidateQueries({ queryKey: ['mapa', viagem.id] });
-        }}
+        onSalva={(p) => toast.sucesso(`${p.destino.nome} entrou no roteiro.`)}
       />
       <ParadaSheet open={editar !== null} onClose={() => setEditar(null)} viagem={viagem} parada={editar ?? undefined} />
       <ConfirmSheet

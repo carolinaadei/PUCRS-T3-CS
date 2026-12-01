@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Search, TriangleExclamationPoint } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Check, Search } from 'lucide-react';
 import { ApiError, mensagemDeErro } from '../api/client';
-import { catalogoApi, roteiroApi, viagemApi } from '../api/endpoints';
+import { useDestinosCatalogo, useInvalidarViagem } from '../api/consultas';
+import { roteiroApi, viagemApi } from '../api/endpoints';
 import type { DestinoCatalogo, DestinoViagem, Viagem } from '../api/types';
 import { useDebounced } from '../utils/hooks';
 import { fotoDoDestino } from '../utils/featured';
 import { countryName, diffDays, formatRange, plural } from '../utils/format';
 import { CATEGORIA_DESTINO } from '../utils/labels';
-import { Field, LoadingButton, Photo, Sheet, Spinner } from './ui';
+import { AlertaErro, Field, LoadingButton, Photo, Sheet, Spinner } from './ui';
+import { chaves } from '../api/chaves';
 
 interface ParadaSheetProps {
   open: boolean;
@@ -33,10 +35,7 @@ function BuscaDestino({
 }) {
   const [busca, setBusca] = useState('');
   const termo = useDebounced(busca.trim(), 250);
-  const resultado = useQuery({
-    queryKey: ['catalogo', 'destinos', 'busca', termo],
-    queryFn: () => catalogoApi.destinos({ nome: termo || undefined, tamanho_pagina: 12 }),
-  });
+  const resultado = useDestinosCatalogo({ nome: termo || undefined, tamanho_pagina: 12 });
 
   return (
     <div className="stack gap-3">
@@ -98,7 +97,7 @@ export function ParadaSheet({
   chegadaSugerida,
   onSalva,
 }: ParadaSheetProps) {
-  const queryClient = useQueryClient();
+  const invalidarViagem = useInvalidarViagem();
   const editando = Boolean(parada);
   const [viagemId, setViagemId] = useState<number | null>(viagem?.id ?? null);
   const [destinoSel, setDestinoSel] = useState<DestinoCatalogo | null>(destino ?? null);
@@ -109,7 +108,7 @@ export function ParadaSheet({
   const [erro, setErro] = useState<string | null>(null);
 
   const viagens = useQuery({
-    queryKey: ['viagens', 'editaveis'],
+    queryKey: chaves.viagensEditaveis(),
     queryFn: () => viagemApi.listar(1, 100),
     enabled: open && !viagem,
     select: (pagina) => pagina.itens.filter((v) => v.papel_usuario !== 'visualizador'),
@@ -170,9 +169,7 @@ export function ParadaSheet({
       });
     },
     onSuccess: (salva) => {
-      queryClient.invalidateQueries({ queryKey: ['viagem', salva.viagem_id] });
-      queryClient.invalidateQueries({ queryKey: ['roteiro', salva.viagem_id] });
-      queryClient.invalidateQueries({ queryKey: ['viagens'] });
+      invalidarViagem(salva.viagem_id);
       onSalva?.(salva);
       onClose();
     },
@@ -220,12 +217,7 @@ export function ParadaSheet({
       }
     >
       <form id="parada-form" className="stack gap-5" onSubmit={enviar} noValidate>
-        {erro && (
-          <div className="alert alert-danger" role="alert">
-            <TriangleExclamationPoint aria-hidden />
-            <span>{erro}</span>
-          </div>
-        )}
+        <AlertaErro mensagem={erro} />
 
         {!viagem && !editando && (
           <Field label="Viagem" hint="Só aparecem viagens em que você pode editar o roteiro.">

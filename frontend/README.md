@@ -151,13 +151,30 @@ sendo quem decide.
 ## Estrutura
 
 ```text
-src/api/          Cliente HTTP, tipos espelhando os schemas Pydantic e endpoints
+src/api/          Cliente HTTP, tipos (schemas Pydantic), endpoints, chaves de cache
+                  (chaves.ts) e hooks de dados por recurso (consultas.ts)
+server/           Intermediário da Tripadvisor para o servidor do Vite
 src/state/        Sessão (JWT), toasts e tema
 src/components/   UI base (Glass, Sheet, Field…), layout, globos e sheets reutilizáveis
 src/pages/        Telas; pages/viagem/ reúne as abas da viagem
 src/styles/       Tokens, base, vidro, componentes e estilos por área
 src/utils/        Formatação pt-BR, rótulos, fotos de destaque e hooks
 ```
+
+## Convenções de código
+
+- **Dados**: as telas usam os hooks de `api/consultas.ts` (`useViagem`, `useRoteiro`,
+  `usePapelNaViagem`, `useExcluirViagem`…) em vez de montar `useQuery` à mão.
+- **Cache**: toda chave vem de `api/chaves.ts`. O que pertence a uma viagem fica sob
+  `['viagem', id, …]`; depois de qualquer mudança, `useInvalidarViagem()(id)` atualiza
+  roteiro, atividades, mapa, orçamento e pessoas de uma vez.
+- **Permissões**: `usePapelNaViagem` segue a matriz do backend (criador, editor,
+  visualizador); a interface só esconde ações, quem decide é a API.
+- **Validação de conta**: `utils/validacao.ts` espelha as regras do backend (inclusive o
+  limite de 72 bytes do bcrypt).
+- **UI**: peças genéricas em `components/ui.tsx` (`Glass`, `Sheet`, `Field`, `AlertaErro`…);
+  componentes de domínio pequenos e reutilizáveis (`NotaDaAtividade`, `CarrosselFotos`,
+  `ParadaSheet`).
 
 ## Limitações conhecidas
 

@@ -1,15 +1,14 @@
 import { Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, MapPin, Plus, Ticket } from 'lucide-react';
 import { agregarNotas, itemDaAtividade } from '../api/tripadvisor';
 import {
   CreditoTripadvisor,
+  NotaDaAtividade,
   NotaTripadvisor,
   tripadvisorIndisponivel,
   useNotasTripadvisor,
 } from '../components/NotaTripadvisor';
-import { catalogoApi } from '../api/endpoints';
 import { AtividadeCatalogoSheet } from '../components/AtividadeCatalogoSheet';
 import { TripGlobe, type ParadaGlobo } from '../components/globe';
 import { ParadaSheet } from '../components/ParadaSheet';
@@ -20,6 +19,7 @@ import { fotoGrandeDoDestino } from '../utils/featured';
 import { countryName } from '../utils/format';
 import { useDocumentTitle } from '../utils/hooks';
 import { CATEGORIA_ATIVIDADE, CATEGORIA_DESTINO } from '../utils/labels';
+import { useAtividadesCatalogo, useDestinoCatalogo } from '../api/consultas';
 
 export default function DestinoDetalhe() {
   const { id } = useParams();
@@ -30,17 +30,12 @@ export default function DestinoDetalhe() {
   const [adicionando, setAdicionando] = useState(false);
   const [atividadeAberta, setAtividadeAberta] = useState<number | null>(null);
 
-  const destino = useQuery({
-    queryKey: ['catalogo', 'destino', destinoId],
-    queryFn: () => catalogoApi.destino(destinoId),
-    enabled: Number.isFinite(destinoId),
-  });
+  const destino = useDestinoCatalogo(destinoId);
 
-  const atividades = useQuery({
-    queryKey: ['catalogo', 'atividades', 'destino', destinoId],
-    queryFn: () => catalogoApi.atividades({ destino_catalogo_id: destinoId, tamanho_pagina: 100 }),
-    enabled: Number.isFinite(destinoId),
-  });
+  const atividades = useAtividadesCatalogo(
+    { destino_catalogo_id: destinoId, tamanho_pagina: 100 },
+    { enabled: Number.isFinite(destinoId) },
+  );
 
   useDocumentTitle(destino.data?.nome);
 
@@ -159,21 +154,7 @@ export default function DestinoDetalhe() {
                     </span>
                   </span>
                   <span className="footnote" style={{ flex: 'none' }}>
-                    {(() => {
-                      const nota = notas.data?.[String(a.id)];
-                      if (nota) {
-                        return (
-                          <NotaTripadvisor
-                            nota={nota.nota}
-                            avaliacoes={nota.avaliacoes}
-                            icone={nota.icone}
-                            compacta
-                          />
-                        );
-                      }
-                      if (notas.isFetching) return <span className="skeleton rank-nota-carregando" aria-hidden />;
-                      return null;
-                    })()}
+                    <NotaDaAtividade consulta={notas} atividadeId={a.id} />
                   </span>
                 </button>
               ))}
