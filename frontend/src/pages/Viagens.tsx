@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, Luggage, Plus, Route, Search, Users } from 'lucide-react';
 import { viagemApi } from '../api/endpoints';
@@ -7,7 +7,6 @@ import type { ItemListaViagem } from '../api/types';
 import { AcoesViagem } from '../components/AcoesViagem';
 import { ICONE_TIPO_VIAGEM } from '../components/icons';
 import { Empty, Glass, Photo, Segmented } from '../components/ui';
-import { ViagemSheet } from '../components/ViagemSheet';
 import { useAuth } from '../state/auth';
 import { fotoDoDestino, fotoGrandeDoDestino } from '../utils/featured';
 import { daysUntil, formatRange, plural, toISODate, today, tripDays } from '../utils/format';
@@ -113,10 +112,8 @@ function LinhaViagem({ viagem }: { viagem: ItemListaViagem }) {
 export default function Viagens() {
   useDocumentTitle('Minhas viagens');
   const { usuario } = useAuth();
-  const navigate = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [busca, setBusca] = useState('');
-  const [criando, setCriando] = useState(false);
 
   const lista = useInfiniteQuery({
     queryKey: chaves.viagensLista(),
@@ -168,9 +165,9 @@ export default function Viagens() {
             <p className="secondary">Que tal começar a planejar a próxima?</p>
           )}
         </div>
-        <button type="button" className="btn btn-brand btn-lg" onClick={() => setCriando(true)}>
+        <Link to="/viagens/nova" className="btn btn-brand btn-lg">
           <Plus /> Nova viagem
-        </button>
+        </Link>
       </header>
 
       {todas.length > 0 && (
@@ -207,9 +204,9 @@ export default function Viagens() {
           title="Sua primeira viagem começa aqui"
           action={
             <div className="row wrap gap-3" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn btn-primary" onClick={() => setCriando(true)}>
+              <Link to="/viagens/nova" className="btn btn-primary">
                 <Plus /> Criar viagem
-              </button>
+              </Link>
               <Link to="/explorar" className="btn btn-gray">
                 Explorar destinos
               </Link>
@@ -271,13 +268,6 @@ export default function Viagens() {
         </button>
       )}
 
-      <ViagemSheet
-        open={criando}
-        onClose={() => setCriando(false)}
-        onSalva={(v, tipo) =>
-          navigate(`/viagens/${v.id}${tipo && tipo !== 'individual' ? '?aba=pessoas' : ''}`)
-        }
-      />
     </div>
   );
 }

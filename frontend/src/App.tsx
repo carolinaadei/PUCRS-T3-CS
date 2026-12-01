@@ -6,6 +6,7 @@ import Explorar from './pages/Explorar';
 import DestinoDetalhe from './pages/DestinoDetalhe';
 import Viagens from './pages/Viagens';
 import ViagemDetalhe from './pages/viagem/ViagemDetalhe';
+import NovaViagem from './pages/NovaViagem';
 import Perfil from './pages/Perfil';
 import Convite from './pages/Convite';
 import NotFound from './pages/NotFound';
@@ -26,6 +27,14 @@ export default function App() {
           element={
             <RequireAuth>
               <Viagens />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="viagens/nova"
+          element={
+            <RequireAuth>
+              <NovaViagem />
             </RequireAuth>
           }
         />

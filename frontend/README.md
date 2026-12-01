@@ -116,6 +116,7 @@ precisará liberar CORS para o domínio do frontend. Variáveis em `.env.example
 | Entrar, cadastro, senha | `/entrar`, `/cadastro`, `/recuperar-senha`, `/redefinir-senha` | `/auth/*`, `POST /usuarios`, `GET /usuarios/me` |
 | Explorar | `/explorar` | `GET /catalogo/destinos`, `GET /catalogo/atividades[/{id}]` |
 | Destino | `/explorar/destinos/:id` | `GET /catalogo/destinos/{id}`, `POST /viagens/{id}/destinos` |
+| Nova viagem (assistente) | `/viagens/nova[?destino=id]` | `POST /viagens`, `POST …/destinos`, `POST …/atividades`, `POST …/convites` |
 | Minhas viagens | `/viagens` | `GET/POST /viagens`, `GET /viagens/{id}/destinos`, `GET /usuarios/me/paises-visitados` |
 | Viagem — Roteiro | `/viagens/:id` | `/viagens/{id}`, `/destinos`, `/destinos/ordem`, `/atividades`, `PUT …/avaliacao` |
 | Viagem — Mapa | `?aba=mapa` | `GET /viagens/{id}/mapa` |

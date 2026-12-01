@@ -1,28 +1,26 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { mensagemDeErro } from '../api/client';
+import { chaves } from '../api/chaves';
 import { useInvalidarViagem } from '../api/consultas';
 import { viagemApi } from '../api/endpoints';
 import type { StatusViagem, Viagem } from '../api/types';
-import { addDays, plural, toISODate, today, tripDays } from '../utils/format';
-import { salvarTipoViagem, STATUS_VIAGEM, TIPO_VIAGEM, type TipoViagem } from '../utils/labels';
-import { ICONE_TIPO_VIAGEM } from './icons';
+import { plural, tripDays } from '../utils/format';
+import { STATUS_VIAGEM } from '../utils/labels';
 import { AlertaErro, Field, LoadingButton, Segmented, Sheet } from './ui';
-import { chaves } from '../api/chaves';
 
-interface ViagemSheetProps {
+/** Edição dos dados gerais e do status. Criar uma viagem é pelo assistente (/viagens/nova). */
+export function ViagemSheet({
+  open,
+  onClose,
+  viagem,
+}: {
   open: boolean;
   onClose: () => void;
-  /** Sem viagem: criação. Com viagem: edição dos dados gerais e do status. */
-  viagem?: Viagem;
-  onSalva?: (viagem: Viagem, tipo?: TipoViagem) => void;
-}
-
-export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps) {
+  viagem: Viagem;
+}) {
   const queryClient = useQueryClient();
   const invalidarViagem = useInvalidarViagem();
-  const editando = Boolean(viagem);
-  const [tipo, setTipo] = useState<TipoViagem>('amigos');
   const [nome, setNome] = useState('');
   const [descricao, setDescricao] = useState('');
   const [inicio, setInicio] = useState('');
@@ -33,43 +31,25 @@ export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps
   useEffect(() => {
     if (!open) return;
     setErro(null);
-    if (viagem) {
-      setNome(viagem.nome);
-      setDescricao(viagem.descricao ?? '');
-      setInicio(viagem.data_inicio);
-      setFim(viagem.data_fim);
-      setStatus(viagem.status);
-    } else {
-      const base = addDays(toISODate(today()), 30);
-      setTipo('amigos');
-      setNome('');
-      setDescricao('');
-      setInicio(base);
-      setFim(addDays(base, 6));
-    }
+    setNome(viagem.nome);
+    setDescricao(viagem.descricao ?? '');
+    setInicio(viagem.data_inicio);
+    setFim(viagem.data_fim);
+    setStatus(viagem.status);
   }, [open, viagem]);
 
   const salvar = useMutation({
     mutationFn: () =>
-      viagem
-        ? viagemApi.atualizar(viagem.id, {
-            nome: nome.trim(),
-            descricao: descricao.trim(),
-            data_inicio: inicio,
-            data_fim: fim,
-            status,
-          })
-        : viagemApi.criar({
-            nome: nome.trim(),
-            descricao: descricao.trim() || null,
-            data_inicio: inicio,
-            data_fim: fim,
-          }),
+      viagemApi.atualizar(viagem.id, {
+        nome: nome.trim(),
+        descricao: descricao.trim(),
+        data_inicio: inicio,
+        data_fim: fim,
+        status,
+      }),
     onSuccess: (salva) => {
-      if (!viagem) salvarTipoViagem(salva.id, tipo);
       queryClient.setQueryData(chaves.viagem(salva.id), salva);
       invalidarViagem(salva.id);
-      onSalva?.(salva, viagem ? undefined : tipo);
       onClose();
     },
     onError: (e) => setErro(mensagemDeErro(e)),
@@ -90,56 +70,25 @@ export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps
     <Sheet
       open={open}
       onClose={onClose}
-      title={editando ? 'Editar viagem' : 'Nova viagem'}
-      subtitle={editando ? undefined : 'Você pode convidar as pessoas depois.'}
+      title="Editar viagem"
       footer={
         <>
           <button type="button" className="btn btn-gray" onClick={onClose}>
             Cancelar
           </button>
           <LoadingButton type="submit" form="viagem-form" className="btn btn-primary" loading={salvar.isPending}>
-            {editando ? 'Salvar' : 'Criar viagem'}
+            Salvar
           </LoadingButton>
         </>
       }
     >
       <form id="viagem-form" className="stack gap-5" onSubmit={enviar} noValidate>
         <AlertaErro mensagem={erro} />
-
-        {!editando && (
-          <fieldset className="tipo-fieldset">
-            <legend className="field-label">Para quem é?</legend>
-            <div className="tipo-grid">
-              {(Object.keys(TIPO_VIAGEM) as TipoViagem[]).map((t) => {
-                const Icone = ICONE_TIPO_VIAGEM[t];
-                return (
-                  <label key={t} className={`tipo-option ${tipo === t ? 'is-selected' : ''}`}>
-                    <input
-                      type="radio"
-                      name="tipo"
-                      value={t}
-                      checked={tipo === t}
-                      onChange={() => setTipo(t)}
-                      className="sr-only"
-                    />
-                    <span className="tipo-icon">
-                      <Icone aria-hidden />
-                    </span>
-                    <strong className="subhead">{TIPO_VIAGEM[t].label}</strong>
-                    <span className="caption secondary">{TIPO_VIAGEM[t].descricao}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
-
         <Field label="Nome da viagem">
           {(p) => (
             <input
               {...p}
               className="input"
-              placeholder="Ex.: Férias de julho na Europa"
               maxLength={255}
               value={nome}
               onChange={(e) => setNome(e.target.value)}
@@ -148,7 +97,6 @@ export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps
             />
           )}
         </Field>
-
         <div className="form-grid">
           <Field label="Ida">
             {(p) => (
@@ -179,30 +127,21 @@ export function ViagemSheet({ open, onClose, viagem, onSalva }: ViagemSheetProps
             )}
           </Field>
         </div>
-
-        {editando && (
-          <div className="field">
-            <span className="field-label">Status</span>
-            <Segmented<StatusViagem>
-              label="Status da viagem"
-              value={status}
-              onChange={setStatus}
-              options={(Object.keys(STATUS_VIAGEM) as StatusViagem[]).map((s) => ({
-                value: s,
-                label: STATUS_VIAGEM[s].label,
-              }))}
-            />
-          </div>
-        )}
-
-        <Field label="Descrição" hint="Opcional. Combine o clima da viagem com quem vai junto.">
+        <div className="field">
+          <span className="field-label">Status</span>
+          <Segmented<StatusViagem>
+            label="Status da viagem"
+            value={status}
+            onChange={setStatus}
+            options={(Object.keys(STATUS_VIAGEM) as StatusViagem[]).map((s) => ({
+              value: s,
+              label: STATUS_VIAGEM[s].label,
+            }))}
+          />
+        </div>
+        <Field label="Descrição" hint="Opcional. Envie vazio para remover.">
           {(p) => (
-            <textarea
-              {...p}
-              className="textarea"
-              value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
-            />
+            <textarea {...p} className="textarea" value={descricao} onChange={(e) => setDescricao(e.target.value)} />
           )}
         </Field>
       </form>

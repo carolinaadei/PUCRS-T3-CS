@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, MapPin, Plus, Ticket } from 'lucide-react';
+import { ChevronLeft, MapPin, Plus, Sparkles, Ticket } from 'lucide-react';
 import { agregarNotas, itemDaAtividade } from '../api/tripadvisor';
 import {
   CreditoTripadvisor,
@@ -111,9 +111,14 @@ export default function DestinoDetalhe() {
           <p className="headline dest-hero-country">
             <MapPin aria-hidden /> {countryName(d.pais_codigo)}
           </p>
-          <button type="button" className="btn btn-primary btn-lg" onClick={adicionar}>
-            <Plus /> Adicionar a uma viagem
-          </button>
+          <div className="row wrap gap-2">
+            <Link to={`/viagens/nova?destino=${d.id}`} className="btn btn-primary btn-lg">
+              <Sparkles /> Planejar viagem para cá
+            </Link>
+            <button type="button" className="btn btn-glass btn-lg" onClick={adicionar}>
+              <Plus /> Adicionar a uma viagem
+            </button>
+          </div>
         </Glass>
       </section>
 

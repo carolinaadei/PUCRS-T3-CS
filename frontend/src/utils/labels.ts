@@ -51,10 +51,15 @@ export const CATEGORIA_ATIVIDADE: Record<CategoriaAtividade, string> = {
 };
 
 /** Como a viagem foi pensada. O backend não guarda este dado; fica neste navegador. */
-export type TipoViagem = 'individual' | 'amigos' | 'familia';
+/** 'amigos' e 'familia' existem em viagens antigas; novas usam 'individual' ou 'grupo'. */
+export type TipoViagem = 'individual' | 'grupo' | 'amigos' | 'familia';
+
+/** Opções oferecidas ao criar uma viagem. */
+export const TIPOS_DE_VIAGEM_NOVA: TipoViagem[] = ['individual', 'grupo'];
 
 export const TIPO_VIAGEM: Record<TipoViagem, { label: string; descricao: string }> = {
   individual: { label: 'Individual', descricao: 'Só você, no seu ritmo.' },
+  grupo: { label: 'Em grupo', descricao: 'Amigos ou família no mesmo roteiro.' },
   amigos: { label: 'Amigos', descricao: 'Roteiro dividido com a turma.' },
   familia: { label: 'Família', descricao: 'Todo mundo junto, do avô ao caçula.' },
 };
