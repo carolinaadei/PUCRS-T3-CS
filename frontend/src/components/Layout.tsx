@@ -9,7 +9,6 @@ import { Avatar, Glass, PageLoader, useDismiss } from './ui';
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <Link to="/" className="logo" aria-label="ViajaJunto — início">
-      {/* Marca: dois trajetos pontilhados que se encontram num destino — viajar junto. */}
       <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden>
         <defs>
           <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
@@ -18,19 +17,14 @@ export function Logo({ compact = false }: { compact?: boolean }) {
           </linearGradient>
         </defs>
         <rect width="64" height="64" rx="18" fill="url(#logo-g)" />
+        <circle cx="32" cy="32" r="15" fill="none" stroke="#fff" strokeWidth="3.5" />
         <path
-          d="M12 18c8 2 10 8 14 14M52 18c-8 2-10 8-14 14"
+          d="M17 32h30M32 17c-5 4.5-7 9.5-7 15s2 10.5 7 15c5-4.5 7-9.5 7-15s-2-10.5-7-15z"
           fill="none"
           stroke="#fff"
-          strokeWidth="3.6"
-          strokeLinecap="round"
-          strokeDasharray="0.1 7"
-          opacity="0.95"
+          strokeWidth="3"
+          strokeLinejoin="round"
         />
-        <circle cx="11.5" cy="17.5" r="4" fill="#fff" />
-        <circle cx="52.5" cy="17.5" r="4" fill="#fff" />
-        <path d="M32 57c-5-6-11-11.5-11-18.5a11 11 0 0 1 22 0c0 7-6 12.5-11 18.5z" fill="#fff" />
-        <circle cx="32" cy="38.5" r="4.5" fill="url(#logo-g)" />
       </svg>
       {!compact && <span>ViajaJunto</span>}
     </Link>
