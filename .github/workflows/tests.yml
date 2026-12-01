@@ -98,17 +98,23 @@ jobs:
         with:
           name: coverage-report
 
+      # Sem o secret SONAR_TOKEN (ex.: num fork do repositório), a análise é pulada
+      # com um aviso em vez de derrubar o CI. Com o secret, volta a rodar sozinha.
       - name: Check analysis prerequisites
+        id: sonar
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "::error::Configure the SONAR_TOKEN repository secret."
-            exit 1
+            echo "::warning::SONAR_TOKEN não configurado: análise do SonarQube pulada."
+            echo "habilitado=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           test -s coverage.xml
+          echo "habilitado=true" >> "$GITHUB_OUTPUT"
 
       - name: SonarQube scan and Quality Gate
+        if: steps.sonar.outputs.habilitado == 'true'
         uses: SonarSource/sonarqube-scan-action@v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
