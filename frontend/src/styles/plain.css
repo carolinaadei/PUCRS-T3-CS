@@ -477,3 +477,64 @@ button.rank-row {
 .profile-grid > .glass + .glass {
   border-top: 1px solid var(--separator);
 }
+
+/* ───────────── Gerenciar viagens ───────────── */
+.menu-acoes {
+  position: relative;
+  flex: none;
+}
+
+.trips-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: 28px;
+}
+
+.trips-busca {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.trips-busca .input {
+  min-height: 42px;
+  border-radius: var(--r-pill);
+}
+
+.trip-row-item {
+  position: relative;
+}
+
+.trip-row-item .trip-row {
+  padding-right: 52px;
+}
+
+.trip-row-acoes {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.trip-card-wrap {
+  position: relative;
+}
+
+.trip-card-acoes {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+.trip-card-acoes .btn-glass {
+  --glass-bg: rgba(255, 255, 255, 0.55);
+}
+
+@media (max-width: 640px) {
+  .trip-row-acoes {
+    top: 14px;
+    translate: none;
+  }
+}

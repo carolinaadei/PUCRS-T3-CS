@@ -1,24 +1,17 @@
-import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   ChevronLeft,
-  Ellipsis,
-  Link2,
   Lock,
   Map as MapIcon,
-  Pencil,
   PiggyBank,
   Route,
-  Trash,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { useExcluirViagem, usePapelNaViagem, useRoteiro, useViagem } from '../../api/consultas';
-import { ConfirmSheet } from '../../components/ConfirmSheet';
-import { Avatar, Empty, Glass, PageLoader, Photo, Segmented, useDismiss } from '../../components/ui';
-import { ViagemSheet } from '../../components/ViagemSheet';
-import { useToast } from '../../state/toast';
+import { usePapelNaViagem, useRoteiro, useViagem } from '../../api/consultas';
+import { AcoesViagem } from '../../components/AcoesViagem';
+import { Avatar, Empty, Glass, PageLoader, Photo, Segmented } from '../../components/ui';
 import { fotoGrandeDoDestino, FOTOS } from '../../utils/featured';
 import { daysUntil, formatRange, plural, tripDays } from '../../utils/format';
 import { useDocumentTitle } from '../../utils/hooks';
@@ -32,88 +25,17 @@ import type { ContextoViagem } from './contexto';
 type Aba = 'roteiro' | 'mapa' | 'orcamento' | 'pessoas';
 const ABAS: Aba[] = ['roteiro', 'mapa', 'orcamento', 'pessoas'];
 
-function MenuViagem({
-  podeEditar,
-  ehCriador,
-  onEditar,
-  onExcluir,
-}: {
-  podeEditar: boolean;
-  ehCriador: boolean;
-  onEditar: () => void;
-  onExcluir: () => void;
-}) {
-  const [aberto, setAberto] = useState(false);
-  const ref = useDismiss<HTMLDivElement>(aberto, () => setAberto(false));
-  if (!podeEditar) return null;
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        className="btn btn-glass btn-icon-only"
-        aria-label="Mais opções"
-        aria-expanded={aberto}
-        onClick={() => setAberto((v) => !v)}
-      >
-        <Ellipsis />
-      </button>
-      {aberto && (
-        <Glass strong lg className="popover menu" role="menu">
-          <button
-            type="button"
-            className="menu-item"
-            role="menuitem"
-            onClick={() => {
-              setAberto(false);
-              onEditar();
-            }}
-          >
-            <Pencil /> Editar viagem
-          </button>
-          {ehCriador && (
-            <>
-              <div className="menu-sep" />
-              <button
-                type="button"
-                className="menu-item danger"
-                role="menuitem"
-                onClick={() => {
-                  setAberto(false);
-                  onExcluir();
-                }}
-              >
-                <Trash /> Excluir viagem
-              </button>
-            </>
-          )}
-        </Glass>
-      )}
-    </div>
-  );
-}
-
 export default function ViagemDetalhe() {
   const { id } = useParams();
   const viagemId = Number(id);
   const navigate = useNavigate();
-  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const abaParam = params.get('aba') as Aba | null;
   const aba: Aba = abaParam && ABAS.includes(abaParam) ? abaParam : 'roteiro';
-  const [editando, setEditando] = useState(false);
-  const [excluindo, setExcluindo] = useState(false);
 
   const viagem = useViagem(viagemId);
   const { perfil, podeEditar, ehCriador, membros } = usePapelNaViagem(viagem.data);
   const roteiro = useRoteiro(viagemId, { enabled: viagem.isSuccess });
-
-  const excluir = useExcluirViagem({
-    onSuccess: () => {
-      toast.sucesso('Viagem excluída.');
-      navigate('/viagens', { replace: true });
-    },
-    onError: toast.erro,
-  });
 
   useDocumentTitle(viagem.data?.nome);
 
@@ -151,15 +73,6 @@ export default function ViagemDetalhe() {
     setParams(p, { replace: true });
   };
 
-  const copiarLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.origin + `/viagens/${v.id}`);
-      toast.sucesso('Link copiado. Só quem participa da viagem consegue abrir.');
-    } catch {
-      toast.erro('Não foi possível copiar o link.');
-    }
-  };
-
   return (
     <div className="page container">
       <Link to="/viagens" className="back-link">
@@ -195,14 +108,11 @@ export default function ViagemDetalhe() {
                   <UserPlus /> Convidar
                 </button>
               )}
-              <button type="button" className="btn btn-glass btn-icon-only" onClick={copiarLink} aria-label="Copiar link da viagem">
-                <Link2 />
-              </button>
-              <MenuViagem
-                podeEditar={podeEditar}
-                ehCriador={ehCriador}
-                onEditar={() => setEditando(true)}
-                onExcluir={() => setExcluindo(true)}
+              <AcoesViagem
+                viagem={v}
+                perfil={perfil}
+                classeBotao="btn btn-glass btn-icon-only"
+                onExcluida={() => navigate('/viagens', { replace: true })}
               />
             </div>
           </div>
@@ -230,18 +140,6 @@ export default function ViagemDetalhe() {
         <AbaPessoas {...ctx} destacarConvite={ehCriador && membros.isSuccess && pessoas.length <= 1} />
       )}
 
-      <ViagemSheet open={editando} onClose={() => setEditando(false)} viagem={v} />
-      <ConfirmSheet
-        open={excluindo}
-        onClose={() => setExcluindo(false)}
-        titulo="Excluir esta viagem?"
-        confirmar="Excluir viagem"
-        carregando={excluir.isPending}
-        onConfirmar={() => excluir.mutate(v.id)}
-      >
-        “{v.nome}” será apagada para todos, com roteiro, atividades, orçamento e participantes. Essa
-        ação não pode ser desfeita.
-      </ConfirmSheet>
     </div>
   );
 }

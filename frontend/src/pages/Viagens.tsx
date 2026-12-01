@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ArrowRight, CalendarDays, ChevronRight, Luggage, Plus, Route, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, Luggage, Plus, Route, Search, Users } from 'lucide-react';
 import { viagemApi } from '../api/endpoints';
 import type { ItemListaViagem } from '../api/types';
+import { AcoesViagem } from '../components/AcoesViagem';
 import { ICONE_TIPO_VIAGEM } from '../components/icons';
 import { Empty, Glass, Photo, Segmented } from '../components/ui';
 import { ViagemSheet } from '../components/ViagemSheet';
@@ -16,6 +17,14 @@ import { chaves } from '../api/chaves';
 import { usePaisesVisitados, useRoteiro } from '../api/consultas';
 
 type Filtro = 'todas' | 'minhas' | 'compartilhadas';
+
+/** Sem acentos e sem caixa, para “sao paulo” achar “São Paulo”. */
+const normalizarBusca = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
 
 function Contagem({ inicio }: { inicio: string }) {
   const dias = daysUntil(inicio);
@@ -32,6 +41,7 @@ function Destaque({ viagem }: { viagem: ItemListaViagem }) {
   const capa = paradas[0] ? fotoGrandeDoDestino(paradas[0].destino.nome, paradas[0].destino.foto_url) : null;
 
   return (
+    <div className="trip-card-wrap">
     <Link to={`/viagens/${viagem.id}`} className="trip-card is-featured">
       <Photo src={capa} alt="" className="trip-card-photo" />
       <Glass className="trip-card-info">
@@ -49,6 +59,10 @@ function Destaque({ viagem }: { viagem: ItemListaViagem }) {
         </span>
       </Glass>
     </Link>
+      <div className="trip-card-acoes">
+        <AcoesViagem viagem={viagem} perfil={viagem.papel_usuario} classeBotao="btn btn-glass btn-icon-only" />
+      </div>
+    </div>
   );
 }
 
@@ -61,7 +75,7 @@ function LinhaViagem({ viagem }: { viagem: ItemListaViagem }) {
   const IconeTipo = tipo ? ICONE_TIPO_VIAGEM[tipo] : null;
 
   return (
-    <li>
+    <li className="trip-row-item">
       <Link to={`/viagens/${viagem.id}`} className="trip-row">
         <Photo
           src={primeira ? fotoDoDestino(primeira.destino.nome, primeira.destino.foto_url) : null}
@@ -88,8 +102,10 @@ function LinhaViagem({ viagem }: { viagem: ItemListaViagem }) {
           )}
           <span className={`chip ${STATUS_VIAGEM[viagem.status].chip}`}>{STATUS_VIAGEM[viagem.status].label}</span>
         </span>
-        <ChevronRight aria-hidden className="trip-row-chevron" />
       </Link>
+      <div className="trip-row-acoes">
+        <AcoesViagem viagem={viagem} perfil={viagem.papel_usuario} />
+      </div>
     </li>
   );
 }
@@ -99,6 +115,7 @@ export default function Viagens() {
   const { usuario } = useAuth();
   const navigate = useNavigate();
   const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [busca, setBusca] = useState('');
   const [criando, setCriando] = useState(false);
 
   const lista = useInfiniteQuery({
@@ -114,15 +131,18 @@ export default function Viagens() {
 
   const { proximas, anteriores } = useMemo(() => {
     const hoje = toISODate(today());
-    const filtradas = todas.filter((v) =>
-      filtro === 'todas' ? true : filtro === 'minhas' ? v.papel_usuario === 'criador' : v.papel_usuario !== 'criador',
-    );
+    const termo = normalizarBusca(busca);
+    const filtradas = todas
+      .filter((v) =>
+        filtro === 'todas' ? true : filtro === 'minhas' ? v.papel_usuario === 'criador' : v.papel_usuario !== 'criador',
+      )
+      .filter((v) => !termo || normalizarBusca(`${v.nome} ${v.descricao ?? ''}`).includes(termo));
     const ativa = (v: ItemListaViagem) => v.data_fim >= hoje && v.status !== 'concluida';
     return {
       proximas: filtradas.filter(ativa).sort((a, b) => a.data_inicio.localeCompare(b.data_inicio)),
       anteriores: filtradas.filter((v) => !ativa(v)).sort((a, b) => b.data_inicio.localeCompare(a.data_inicio)),
     };
-  }, [todas, filtro]);
+  }, [todas, filtro, busca]);
 
   const compartilhadas = todas.filter((v) => v.papel_usuario !== 'criador').length;
   const primeiroNome = usuario?.nome.split(' ')[0] ?? '';
@@ -154,7 +174,18 @@ export default function Viagens() {
       </header>
 
       {todas.length > 0 && (
-        <div style={{ marginBottom: 28 }}>
+        <div className="trips-toolbar">
+          <div className="input-icon trips-busca">
+            <Search aria-hidden />
+            <input
+              className="input"
+              type="search"
+              placeholder="Buscar pelo nome"
+              aria-label="Buscar nas minhas viagens"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </div>
           <Segmented<Filtro>
             label="Filtrar viagens"
             value={filtro}
@@ -221,9 +252,11 @@ export default function Viagens() {
 
       {lista.isSuccess && todas.length > 0 && proximas.length + anteriores.length === 0 && (
         <Empty icon={<Users />} title="Nada por aqui">
-          {filtro === 'compartilhadas'
-            ? 'Ninguém compartilhou uma viagem com você ainda.'
-            : 'Você ainda não organiza nenhuma viagem.'}
+          {busca.trim()
+            ? `Nenhuma viagem com “${busca.trim()}” no nome.`
+            : filtro === 'compartilhadas'
+              ? 'Ninguém compartilhou uma viagem com você ainda.'
+              : 'Você ainda não organiza nenhuma viagem.'}
         </Empty>
       )}
 
