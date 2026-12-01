@@ -15,7 +15,7 @@ import { lerTiposViagem, PERFIL, STATUS_VIAGEM, TIPO_VIAGEM } from '../utils/lab
 import { chaves } from '../api/chaves';
 import { usePaisesVisitados, useRoteiro } from '../api/consultas';
 
-type Filtro = 'todas' | 'minhas' | 'compartilhadas';
+type Filtro = 'todas' | 'organizadas' | 'compartilhadas';
 
 /** Sem acentos e sem caixa, para “sao paulo” achar “São Paulo”. */
 const normalizarBusca = (texto: string) =>
@@ -131,7 +131,7 @@ export default function Viagens() {
     const termo = normalizarBusca(busca);
     const filtradas = todas
       .filter((v) =>
-        filtro === 'todas' ? true : filtro === 'minhas' ? v.papel_usuario === 'criador' : v.papel_usuario !== 'criador',
+        filtro === 'todas' ? true : filtro === 'organizadas' ? v.papel_usuario === 'criador' : v.papel_usuario !== 'criador',
       )
       .filter((v) => !termo || normalizarBusca(`${v.nome} ${v.descricao ?? ''}`).includes(termo));
     const ativa = (v: ItemListaViagem) => v.data_fim >= hoje && v.status !== 'concluida';
@@ -189,7 +189,7 @@ export default function Viagens() {
             onChange={setFiltro}
             options={[
               { value: 'todas', label: 'Todas' },
-              { value: 'minhas', label: 'Organizo' },
+              { value: 'organizadas', label: 'Organizadas' },
               { value: 'compartilhadas', label: 'Compartilhadas' },
             ]}
           />

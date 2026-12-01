@@ -746,6 +746,18 @@ button.chip:active {
   width: 240px;
 }
 
+/* Menu levado ao <body>: acima das abas fixas e da barra, abaixo de sheets e toasts. */
+.menu-flutuante {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+  max-width: calc(100vw - 24px);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  animation: pop-in var(--dur) var(--ease-spring);
+}
+
 .menu-item {
   display: flex;
   align-items: center;

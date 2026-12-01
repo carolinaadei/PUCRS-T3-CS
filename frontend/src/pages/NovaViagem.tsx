@@ -1,9 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Check, Mail, MapPin, Search, Sparkles, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  Mail,
+  Minus,
+  Plus,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { mensagemDeErro } from '../api/client';
-import { useAtividadesCatalogo, useDestinoCatalogo, useDestinosCatalogo, useInvalidarViagem } from '../api/consultas';
+import { useAtividadesDosDestinos, useDestinoCatalogo, useDestinosCatalogo, useInvalidarViagem } from '../api/consultas';
 import { atividadesApi, membrosApi, roteiroApi, viagemApi } from '../api/endpoints';
 import { itemDaAtividade } from '../api/tripadvisor';
 import type { AtividadeCatalogo, DestinoCatalogo } from '../api/types';
@@ -27,7 +39,7 @@ import { erroEmail } from '../utils/validacao';
 type Passo = 'destino' | 'quando' | 'quem' | 'atividades' | 'revisao';
 
 const PASSOS: { id: Passo; titulo: string }[] = [
-  { id: 'destino', titulo: 'Destino' },
+  { id: 'destino', titulo: 'Destinos' },
   { id: 'quando', titulo: 'Quando' },
   { id: 'quem', titulo: 'Com quem' },
   { id: 'atividades', titulo: 'O que fazer' },
@@ -40,26 +52,80 @@ const DURACOES = [
   { rotulo: '2 semanas', dias: 14 },
 ];
 
-/** Distribui as atividades escolhidas pelos dias da viagem, em ordem. */
+/** Acima disso o assistente fica longo demais; a página da viagem aceita mais paradas. */
+const MAX_DESTINOS = 10;
+
+/* ───────────── Regras do roteiro (funções puras) ───────────── */
+
+const juntarNomes = new Intl.ListFormat('pt-BR', { style: 'long', type: 'conjunction' });
+
+function nomeSugerido(destinos: DestinoCatalogo[]): string {
+  if (!destinos.length) return 'Minha próxima viagem';
+  if (destinos.length <= 3) return `Viagem para ${juntarNomes.format(destinos.map((d) => d.nome))}`;
+  return `Viagem para ${destinos[0].nome} e mais ${destinos.length - 1} destinos`;
+}
+
+const somar = (valores: number[]) => valores.reduce((total, n) => total + n, 0);
+
+/** Reparte as noites entre as paradas; as primeiras ficam com a sobra. */
+function dividirNoites(total: number, paradas: number): number[] {
+  if (!paradas) return [];
+  const base = Math.floor(total / paradas);
+  return Array.from({ length: paradas }, (_, i) => base + (i < total % paradas ? 1 : 0));
+}
+
+interface ParadaPlanejada {
+  destino: DestinoCatalogo;
+  noites: number;
+  chegada: string;
+  saida: string;
+  /** Dias em que cabem atividades nesta parada. */
+  dias: number;
+}
+
+/**
+ * Paradas em sequência: cada uma começa no dia em que a anterior termina, como
+ * num dia de deslocamento. A última inclui o dia da volta.
+ */
+function montarParadas(destinos: DestinoCatalogo[], inicio: string, noites: number[]): ParadaPlanejada[] {
+  let chegada = inicio;
+  return destinos.map((destino, i) => {
+    const saida = addDays(chegada, noites[i]);
+    const ultima = i === destinos.length - 1;
+    const parada = { destino, noites: noites[i], chegada, saida, dias: Math.max(noites[i] + (ultima ? 1 : 0), 1) };
+    chegada = saida;
+    return parada;
+  });
+}
+
+/** Distribui as atividades escolhidas pelos dias da parada, em ordem. */
 function distribuirPorDias(ids: number[], inicio: string, dias: number): Map<number, string> {
   const datas = new Map<number, string>();
   ids.forEach((id, i) => datas.set(id, addDays(inicio, Math.floor((i * dias) / Math.max(ids.length, 1)))));
   return datas;
 }
 
-/* ───────────── Passo 1: destino ───────────── */
+function mover<T>(lista: T[], de: number, para: number): T[] {
+  const copia = [...lista];
+  const [item] = copia.splice(de, 1);
+  copia.splice(para, 0, item);
+  return copia;
+}
+
+/* ───────────── Passo 1: destinos ───────────── */
 
 function PassoDestino({
-  destino,
-  onEscolher,
+  destinos,
+  onAlternar,
 }: {
-  destino: DestinoCatalogo | null;
-  onEscolher: (d: DestinoCatalogo | null) => void;
+  destinos: DestinoCatalogo[];
+  onAlternar: (d: DestinoCatalogo) => void;
 }) {
   const [busca, setBusca] = useState('');
   const termo = useDebounced(busca.trim(), 250);
-  const destinos = useDestinosCatalogo({ nome: termo || undefined, tamanho_pagina: 24 });
-  const itens = destinos.data?.itens ?? [];
+  const catalogo = useDestinosCatalogo({ nome: termo || undefined, tamanho_pagina: 24 });
+  const itens = catalogo.data?.itens ?? [];
+  const cheio = destinos.length >= MAX_DESTINOS;
 
   return (
     <div className="stack gap-4">
@@ -74,21 +140,44 @@ function PassoDestino({
           autoFocus
         />
       </div>
-      {destinos.isLoading && <Spinner />}
-      {!destinos.isLoading && itens.length === 0 && (
+
+      {destinos.length > 0 && (
+        <ol className="row wrap gap-2 wizard-escolhidos" aria-label="Destinos escolhidos, na ordem da viagem">
+          {destinos.map((d, i) => (
+            <li key={d.id} className="chip chip-blue">
+              <span className="wizard-chip-num" aria-hidden>
+                {i + 1}
+              </span>
+              {d.nome}
+              <button
+                type="button"
+                className="wizard-remover"
+                aria-label={`Tirar ${d.nome} do roteiro`}
+                onClick={() => onAlternar(d)}
+              >
+                <X aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {catalogo.isLoading && <Spinner />}
+      {!catalogo.isLoading && itens.length === 0 && (
         <p className="subhead secondary">Nenhum destino com “{termo}” no catálogo ainda.</p>
       )}
-      <div className="wizard-destinos" role="radiogroup" aria-label="Destinos">
+      <div className="wizard-destinos" role="group" aria-label="Destinos do catálogo">
         {itens.map((d) => {
-          const ativo = destino?.id === d.id;
+          const posicao = destinos.findIndex((x) => x.id === d.id);
+          const ativo = posicao >= 0;
           return (
             <button
               key={d.id}
               type="button"
-              role="radio"
-              aria-checked={ativo}
+              aria-pressed={ativo}
+              disabled={!ativo && cheio}
               className={`wizard-destino ${ativo ? 'is-selected' : ''}`}
-              onClick={() => onEscolher(ativo ? null : d)}
+              onClick={() => onAlternar(d)}
             >
               <Photo src={fotoDoDestino(d.nome, d.foto_url)} alt="" className="wizard-destino-foto" />
               <span className="wizard-destino-info">
@@ -97,12 +186,99 @@ function PassoDestino({
                   {countryName(d.pais_codigo)} · {CATEGORIA_DESTINO[d.categoria]}
                 </span>
               </span>
-              {ativo && <Check className="wizard-check" aria-hidden />}
+              {ativo && (
+                <span className="wizard-ordem">
+                  <span className="sr-only">parada </span>
+                  {posicao + 1}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
+      {cheio && (
+        <p className="footnote secondary">
+          Até {MAX_DESTINOS} destinos por aqui. Dá para adicionar mais paradas na página da viagem.
+        </p>
+      )}
     </div>
+  );
+}
+
+/* ───────────── Passo 2: quando ───────────── */
+
+function NoitesPorParada({
+  paradas,
+  onNoites,
+  onMover,
+}: {
+  paradas: ParadaPlanejada[];
+  onNoites: (indice: number, delta: number) => void;
+  onMover: (de: number, para: number) => void;
+}) {
+  return (
+    <section className="stack gap-3" aria-labelledby="noites-titulo">
+      <div className="row between wrap gap-2">
+        <h2 id="noites-titulo" className="headline">
+          Noites em cada destino
+        </h2>
+        <span className="footnote secondary">{plural(somar(paradas.map((p) => p.noites)), 'noite')} no total</span>
+      </div>
+      <ol className="wizard-paradas">
+        {paradas.map((p, i) => (
+          <li key={p.destino.id} className="wizard-parada">
+            <span className="wizard-parada-num" aria-hidden>
+              {i + 1}
+            </span>
+            <Photo src={fotoDoDestino(p.destino.nome, p.destino.foto_url)} alt="" className="wizard-parada-foto" />
+            <span className="stack grow" style={{ minWidth: 0 }}>
+              <strong className="subhead truncate">{p.destino.nome}</strong>
+              <span className="footnote secondary truncate">{formatRange(p.chegada, p.saida)}</span>
+            </span>
+            <span className="wizard-parada-ordem">
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                aria-label={`Visitar ${p.destino.nome} antes`}
+                disabled={i === 0}
+                onClick={() => onMover(i, i - 1)}
+              >
+                <ArrowUp />
+              </button>
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                aria-label={`Visitar ${p.destino.nome} depois`}
+                disabled={i === paradas.length - 1}
+                onClick={() => onMover(i, i + 1)}
+              >
+                <ArrowDown />
+              </button>
+            </span>
+            <span className="wizard-stepper" role="group" aria-label={`Noites em ${p.destino.nome}`}>
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                aria-label="Uma noite a menos"
+                disabled={p.noites === 0}
+                onClick={() => onNoites(i, -1)}
+              >
+                <Minus />
+              </button>
+              <span className="wizard-stepper-valor footnote tabular" aria-live="polite">
+                {p.noites === 0 ? 'De passagem' : plural(p.noites, 'noite')}
+              </span>
+              <button type="button" className="icon-btn icon-btn-sm" aria-label="Uma noite a mais" onClick={() => onNoites(i, 1)}>
+                <Plus />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="footnote tertiary">
+        Mudar as noites ajusta a data de volta. Cada parada começa no dia em que a anterior termina.
+      </p>
+    </section>
   );
 }
 
@@ -212,82 +388,148 @@ function PassoQuem({
 
 /* ───────────── Passo 4: atividades ───────────── */
 
-function PassoAtividades({
-  destino,
+function ListaAtividades({
+  atividades,
+  notas,
   escolhidas,
   onEscolhidas,
 }: {
-  destino: DestinoCatalogo;
+  atividades: AtividadeCatalogo[];
+  notas: ReturnType<typeof useNotasTripadvisor>;
   escolhidas: number[];
   onEscolhidas: (ids: number[]) => void;
 }) {
-  const atividades = useAtividadesCatalogo({ destino_catalogo_id: destino.id, tamanho_pagina: 100 });
-  const lista = atividades.data?.itens ?? [];
-  const notas = useNotasTripadvisor(lista.map(itemDaAtividade));
+  const alternar = (id: number) =>
+    onEscolhidas(escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id]);
+
+  return (
+    <ul className="wizard-atividades">
+      {atividades.map((a) => {
+        const Icone = ICONE_CATEGORIA[a.categoria];
+        const ativo = escolhidas.includes(a.id);
+        return (
+          <li key={a.id}>
+            <label className={`wizard-atividade ${ativo ? 'is-selected' : ''}`}>
+              <input type="checkbox" className="sr-only" checked={ativo} onChange={() => alternar(a.id)} />
+              <Photo src={a.foto_url} alt="" className="wizard-atividade-foto" />
+              <span className="stack grow" style={{ minWidth: 0 }}>
+                <strong className="subhead truncate">{a.nome}</strong>
+                <span className="footnote secondary row gap-1">
+                  <Icone size={13} aria-hidden /> {CATEGORIA_ATIVIDADE[a.categoria]}
+                </span>
+                <span className="footnote">
+                  <NotaDaAtividade consulta={notas} atividadeId={a.id} />
+                </span>
+              </span>
+              <span className={`wizard-marca ${ativo ? 'is-on' : ''}`} aria-hidden>
+                {ativo && <Check />}
+              </span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PassoAtividades({
+  paradas,
+  escolhidas,
+  onEscolhidas,
+}: {
+  paradas: ParadaPlanejada[];
+  escolhidas: Record<number, number[]>;
+  onEscolhidas: (destinoId: number, ids: number[]) => void;
+}) {
+  const { listas, carregando } = useAtividadesDosDestinos(paradas.map((p) => p.destino.id));
+  const todas = useMemo(() => listas.flat(), [listas]);
+  const notas = useNotasTripadvisor(todas.map(itemDaAtividade));
 
   // Sugestões: as mais bem avaliadas no Tripadvisor primeiro; sem nota, na ordem do catálogo.
   const ordenadas = useMemo(() => {
     const nota = (a: AtividadeCatalogo) => notas.data?.[String(a.id)]?.nota ?? -1;
-    return [...lista].sort((a, b) => nota(b) - nota(a));
-  }, [lista, notas.data]);
+    return listas.map((lista) => [...lista].sort((a, b) => nota(b) - nota(a)));
+  }, [listas, notas.data]);
 
-  const alternar = (id: number) =>
-    onEscolhidas(escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id]);
-
-  if (atividades.isLoading) return <Spinner />;
-  if (!lista.length) {
-    return <p className="subhead secondary">Este destino ainda não tem atividades no catálogo. Siga em frente.</p>;
+  if (carregando) return <Spinner />;
+  if (!todas.length) {
+    return (
+      <p className="subhead secondary">
+        {paradas.length > 1 ? 'Estes destinos ainda não têm' : 'Este destino ainda não tem'} atividades no catálogo.
+        Siga em frente.
+      </p>
+    );
   }
 
+  const varias = paradas.length > 1;
   return (
-    <div className="stack gap-4">
-      <div className="row between wrap gap-2">
-        <CreditoTripadvisor indisponivel={tripadvisorIndisponivel(notas.error)} />
-        <button
-          type="button"
-          className="btn btn-plain btn-sm"
-          onClick={() => onEscolhidas(ordenadas.slice(0, 3).map((a) => a.id))}
-        >
-          <Sparkles aria-hidden /> Escolher as 3 primeiras
-        </button>
-      </div>
-      <ul className="wizard-atividades">
-        {ordenadas.map((a) => {
-          const Icone = ICONE_CATEGORIA[a.categoria];
-          const ativo = escolhidas.includes(a.id);
-          return (
-            <li key={a.id}>
-              <label className={`wizard-atividade ${ativo ? 'is-selected' : ''}`}>
-                <input type="checkbox" className="sr-only" checked={ativo} onChange={() => alternar(a.id)} />
-                <Photo src={a.foto_url} alt="" className="wizard-atividade-foto" />
-                <span className="stack grow" style={{ minWidth: 0 }}>
-                  <strong className="subhead truncate">{a.nome}</strong>
-                  <span className="footnote secondary row gap-1">
-                    <Icone size={13} aria-hidden /> {CATEGORIA_ATIVIDADE[a.categoria]}
+    <div className="stack gap-5">
+      <CreditoTripadvisor indisponivel={tripadvisorIndisponivel(notas.error)} />
+      {paradas.map((p, i) => {
+        const lista = ordenadas[i] ?? [];
+        return (
+          <section key={p.destino.id} className="stack gap-3" aria-label={p.destino.nome}>
+            <div className="row between wrap gap-2">
+              {varias ? (
+                <h2 className="headline">
+                  {p.destino.nome}{' '}
+                  <span className="footnote secondary">
+                    · {formatRange(p.chegada, p.saida)}
                   </span>
-                  <span className="footnote">
-                    <NotaDaAtividade consulta={notas} atividadeId={a.id} />
-                  </span>
-                </span>
-                <span className={`wizard-marca ${ativo ? 'is-on' : ''}`} aria-hidden>
-                  {ativo && <Check />}
-                </span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+                </h2>
+              ) : (
+                <span />
+              )}
+              {lista.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-plain btn-sm"
+                  onClick={() => onEscolhidas(p.destino.id, lista.slice(0, 3).map((a) => a.id))}
+                >
+                  <Sparkles aria-hidden /> Escolher as 3 primeiras
+                </button>
+              )}
+            </div>
+            {lista.length > 0 ? (
+              <ListaAtividades
+                atividades={lista}
+                notas={notas}
+                escolhidas={escolhidas[p.destino.id] ?? []}
+                onEscolhidas={(ids) => onEscolhidas(p.destino.id, ids)}
+              />
+            ) : (
+              <p className="footnote secondary">Ainda sem atividades no catálogo. Dá para adicionar depois.</p>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
 
 /* ───────────── Página ───────────── */
 
-function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
+function Bloco({ titulo, largo, children }: { titulo: string; largo?: boolean; children: ReactNode }) {
   return (
-    <div className="wizard-resumo-bloco">
+    <div className={`wizard-resumo-bloco ${largo ? 'is-largo' : ''}`}>
       <span className="caption tertiary">{titulo}</span>
       <div className="subhead">{children}</div>
+    </div>
+  );
+}
+
+function CapaRoteiro({ destinos }: { destinos: DestinoCatalogo[] }) {
+  const fotos = destinos.slice(0, 4);
+  return (
+    <div className="wizard-capa">
+      {fotos.map((d) => (
+        <Photo
+          key={d.id}
+          src={fotos.length === 1 ? fotoGrandeDoDestino(d.nome, d.foto_url) : fotoDoDestino(d.nome, d.foto_url)}
+          alt=""
+          className="wizard-capa-foto"
+        />
+      ))}
     </div>
   );
 }
@@ -301,14 +543,15 @@ export default function NovaViagem() {
   const titulo = useRef<HTMLHeadingElement>(null);
 
   const [passo, setPasso] = useState<Passo>('destino');
-  const [destino, setDestino] = useState<DestinoCatalogo | null>(null);
+  const [destinos, setDestinos] = useState<DestinoCatalogo[]>([]);
   const [inicio, setInicio] = useState(() => addDays(toISODate(today()), 30));
   const [fim, setFim] = useState(() => addDays(toISODate(today()), 36));
+  const [noites, setNoites] = useState<number[]>([]);
   const [nome, setNome] = useState('');
   const [nomeEditado, setNomeEditado] = useState(false);
   const [tipo, setTipo] = useState<TipoViagem>('individual');
   const [emails, setEmails] = useState<string[]>([]);
-  const [escolhidas, setEscolhidas] = useState<number[]>([]);
+  const [escolhidas, setEscolhidas] = useState<Record<number, number[]>>({});
   const [erro, setErro] = useState<string | null>(null);
 
   // /viagens/nova?destino=ID já começa com o destino escolhido (vindo da página do destino).
@@ -318,24 +561,54 @@ export default function NovaViagem() {
   useEffect(() => {
     if (destinoInicial.data && !aplicouInicial.current) {
       aplicouInicial.current = true;
-      setDestino(destinoInicial.data);
+      setDestinos([destinoInicial.data]);
     }
   }, [destinoInicial.data]);
 
-  // Nome sugerido acompanha o destino até a pessoa editar.
+  // Nome sugerido acompanha os destinos até a pessoa editar.
   useEffect(() => {
-    if (!nomeEditado) setNome(destino ? `Viagem para ${destino.nome}` : 'Minha próxima viagem');
-  }, [destino, nomeEditado]);
-
-  // Ao trocar de destino, as atividades escolhidas do anterior deixam de valer.
-  useEffect(() => setEscolhidas([]), [destino?.id]);
+    if (!nomeEditado) setNome(nomeSugerido(destinos));
+  }, [destinos, nomeEditado]);
 
   // Foco no título a cada passo, para leitores de tela acompanharem.
   useEffect(() => titulo.current?.focus(), [passo]);
 
-  const passos = PASSOS.filter((p) => p.id !== 'atividades' || destino);
-  const indice = passos.findIndex((p) => p.id === passo);
   const dias = fim >= inicio ? tripDays(inicio, fim) : 0;
+  const totalNoites = Math.max(dias - 1, 0);
+  // As noites ajustadas valem enquanto batem com as datas e os destinos; senão, divisão igual.
+  const noitesValidas =
+    noites.length === destinos.length && somar(noites) === totalNoites
+      ? noites
+      : dividirNoites(totalNoites, destinos.length);
+  const paradas = montarParadas(destinos, inicio, noitesValidas);
+  const totalAtividades = paradas.reduce((n, p) => n + (escolhidas[p.destino.id]?.length ?? 0), 0);
+
+  const passos = PASSOS.filter((p) => p.id !== 'atividades' || destinos.length > 0);
+  const indice = passos.findIndex((p) => p.id === passo);
+
+  const alternarDestino = (d: DestinoCatalogo) => {
+    if (destinos.some((x) => x.id === d.id)) {
+      setDestinos(destinos.filter((x) => x.id !== d.id));
+      setEscolhidas((atual) => {
+        const resto = { ...atual };
+        delete resto[d.id];
+        return resto;
+      });
+    } else if (destinos.length < MAX_DESTINOS) {
+      setDestinos([...destinos, d]);
+    }
+  };
+
+  const ajustarNoites = (i: number, delta: number) => {
+    const novas = noitesValidas.map((n, j) => (j === i ? Math.max(n + delta, 0) : n));
+    setNoites(novas);
+    setFim(addDays(inicio, somar(novas)));
+  };
+
+  const moverParada = (de: number, para: number) => {
+    setDestinos(mover(destinos, de, para));
+    setNoites(mover(noitesValidas, de, para));
+  };
 
   const validarPasso = (): string | null => {
     if (passo === 'quando') {
@@ -361,16 +634,28 @@ export default function NovaViagem() {
       const viagem = await viagemApi.criar({ nome: nome.trim(), data_inicio: inicio, data_fim: fim });
       salvarTipoViagem(viagem.id, tipo);
       const avisos: string[] = [];
-      if (destino) {
-        const parada = await roteiroApi.criar(viagem.id, {
-          destino_catalogo_id: destino.id,
-          data_chegada: inicio,
-          data_saida: fim,
-        });
-        const datas = distribuirPorDias(escolhidas, inicio, dias);
-        for (const id of escolhidas) {
+      let atividades = 0;
+      // Em sequência: a API acrescenta cada parada ao fim do roteiro.
+      for (const planejada of paradas) {
+        let paradaId: number;
+        try {
+          paradaId = (
+            await roteiroApi.criar(viagem.id, {
+              destino_catalogo_id: planejada.destino.id,
+              data_chegada: planejada.chegada,
+              data_saida: planejada.saida,
+            })
+          ).id;
+        } catch {
+          avisos.push(planejada.destino.nome);
+          continue;
+        }
+        const ids = escolhidas[planejada.destino.id] ?? [];
+        const datas = distribuirPorDias(ids, planejada.chegada, planejada.dias);
+        for (const id of ids) {
           try {
-            await atividadesApi.criar(viagem.id, parada.id, { catalogo_atividade_id: id, data: datas.get(id)! });
+            await atividadesApi.criar(viagem.id, paradaId, { catalogo_atividade_id: id, data: datas.get(id)! });
+            atividades += 1;
           } catch {
             avisos.push('uma atividade');
           }
@@ -387,26 +672,30 @@ export default function NovaViagem() {
           }
         }
       }
-      return { viagem, convidados, avisos };
+      return { viagem, atividades, convidados, avisos };
     },
-    onSuccess: ({ viagem, convidados, avisos }) => {
+    onSuccess: ({ viagem, atividades, convidados, avisos }) => {
       invalidarViagem(viagem.id);
       const partes = [
-        escolhidas.length > 0 && plural(escolhidas.length, 'atividade'),
+        paradas.length > 1 && plural(paradas.length, 'destino'),
+        atividades > 0 && plural(atividades, 'atividade'),
         convidados > 0 && plural(convidados, 'convite enviado', 'convites enviados'),
-      ].filter(Boolean);
-      toast.sucesso(partes.length ? `Viagem criada com ${partes.join(' e ')}.` : 'Viagem criada.');
+      ].filter((p): p is string => Boolean(p));
+      toast.sucesso(partes.length ? `Viagem criada com ${juntarNomes.format(partes)}.` : 'Viagem criada.');
       if (avisos.length) toast.erro(`Não foi possível adicionar ${avisos.join(', ')}. Tente pela página da viagem.`);
       navigate(`/viagens/${viagem.id}`, { replace: true });
     },
     onError: (e) => setErro(mensagemDeErro(e)),
   });
 
-  const datasAtividades = distribuirPorDias(escolhidas, inicio, dias);
-  const nomesAtividades = useAtividadesCatalogo(
-    { destino_catalogo_id: destino?.id, tamanho_pagina: 100 },
-    { enabled: Boolean(destino) && passo === 'revisao' },
+  const catalogoRevisao = useAtividadesDosDestinos(
+    paradas.map((p) => p.destino.id),
+    { enabled: passo === 'revisao' && totalAtividades > 0 },
   );
+  const nomeDaAtividade = (indiceParada: number, id: number) =>
+    catalogoRevisao.listas[indiceParada]?.find((a) => a.id === id)?.nome ?? '…';
+
+  const varias = destinos.length > 1;
 
   return (
     <div className="page container wizard-page">
@@ -425,9 +714,7 @@ export default function NovaViagem() {
         </ol>
 
         <Glass lg className="wizard-cartao">
-          {destino && passo !== 'destino' && (
-            <Photo src={fotoGrandeDoDestino(destino.nome, destino.foto_url)} alt="" className="wizard-capa" />
-          )}
+          {destinos.length > 0 && passo !== 'destino' && <CapaRoteiro destinos={destinos} />}
           <div className="wizard-corpo stack gap-5">
             <header className="stack gap-2">
               <span className="eyebrow">
@@ -437,93 +724,100 @@ export default function NovaViagem() {
                 {passo === 'destino' && 'Para onde você vai?'}
                 {passo === 'quando' && 'Quando?'}
                 {passo === 'quem' && 'Com quem?'}
-                {passo === 'atividades' && `O que fazer em ${destino?.nome}?`}
+                {passo === 'atividades' && (varias ? 'O que fazer em cada lugar?' : `O que fazer em ${destinos[0]?.nome}?`)}
                 {passo === 'revisao' && 'Tudo certo?'}
               </h1>
               <p className="secondary">
-                {passo === 'destino' && 'Escolha no catálogo. Se ainda não decidiu, pule: dá para adicionar paradas depois.'}
-                {passo === 'quando' && 'As datas podem mudar depois. O nome também.'}
+                {passo === 'destino' &&
+                  'Escolha um ou mais destinos, na ordem em que vai visitá-los. Se ainda não decidiu, pule: dá para adicionar paradas depois.'}
+                {passo === 'quando' &&
+                  (varias
+                    ? 'Escolha as datas e divida as noites entre os destinos. Tudo pode mudar depois.'
+                    : 'As datas podem mudar depois. O nome também.')}
                 {passo === 'quem' && 'Viagem só sua ou com amigos e família.'}
-                {passo === 'atividades' && 'Sugestões do catálogo, com as notas do Tripadvisor. Elas são distribuídas pelos dias da viagem.'}
+                {passo === 'atividades' &&
+                  'Sugestões do catálogo, com as notas do Tripadvisor. Elas são distribuídas pelos dias em cada lugar.'}
                 {passo === 'revisao' && 'Confira antes de criar. Tudo pode ser ajustado na página da viagem.'}
               </p>
             </header>
 
             <AlertaErro mensagem={erro} />
 
-            {passo === 'destino' && <PassoDestino destino={destino} onEscolher={setDestino} />}
+            {passo === 'destino' && <PassoDestino destinos={destinos} onAlternar={alternarDestino} />}
 
             {passo === 'quando' && (
-              <div className="stack gap-4">
-                <div className="row wrap gap-2" role="group" aria-label="Duração rápida">
-                  {DURACOES.map((d) => (
-                    <button
-                      key={d.dias}
-                      type="button"
-                      className={`chip ${dias === d.dias ? 'chip-blue' : ''}`}
-                      aria-pressed={dias === d.dias}
-                      onClick={() => setFim(addDays(inicio, d.dias - 1))}
-                    >
-                      {d.rotulo}
-                    </button>
-                  ))}
+              <div className="stack gap-5">
+                <div className="stack gap-4">
+                  <div className="row wrap gap-2" role="group" aria-label="Duração rápida">
+                    {DURACOES.map((d) => (
+                      <button
+                        key={d.dias}
+                        type="button"
+                        className={`chip ${dias === d.dias ? 'chip-blue' : ''}`}
+                        aria-pressed={dias === d.dias}
+                        onClick={() => setFim(addDays(inicio, d.dias - 1))}
+                      >
+                        {d.rotulo}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="form-grid">
+                    <Field label="Ida">
+                      {(p) => (
+                        <input
+                          {...p}
+                          type="date"
+                          className="input"
+                          value={inicio}
+                          onChange={(e) => {
+                            const novo = e.target.value;
+                            if (novo && fim >= inicio) setFim(addDays(novo, Math.max(dias - 1, 0)));
+                            setInicio(novo);
+                          }}
+                        />
+                      )}
+                    </Field>
+                    <Field label="Volta" hint={dias ? plural(dias, 'dia') : undefined}>
+                      {(p) => (
+                        <input {...p} type="date" className="input" min={inicio} value={fim} onChange={(e) => setFim(e.target.value)} />
+                      )}
+                    </Field>
+                    <Field label="Nome da viagem" className="span-2">
+                      {(p) => (
+                        <input
+                          {...p}
+                          className="input"
+                          maxLength={255}
+                          value={nome}
+                          onChange={(e) => {
+                            setNome(e.target.value);
+                            setNomeEditado(true);
+                          }}
+                        />
+                      )}
+                    </Field>
+                  </div>
                 </div>
-                <div className="form-grid">
-                  <Field label="Ida">
-                    {(p) => (
-                      <input
-                        {...p}
-                        type="date"
-                        className="input"
-                        value={inicio}
-                        onChange={(e) => {
-                          const novo = e.target.value;
-                          if (novo && fim >= inicio) setFim(addDays(novo, Math.max(dias - 1, 0)));
-                          setInicio(novo);
-                        }}
-                      />
-                    )}
-                  </Field>
-                  <Field label="Volta" hint={dias ? plural(dias, 'dia') : undefined}>
-                    {(p) => (
-                      <input {...p} type="date" className="input" min={inicio} value={fim} onChange={(e) => setFim(e.target.value)} />
-                    )}
-                  </Field>
-                  <Field label="Nome da viagem" className="span-2">
-                    {(p) => (
-                      <input
-                        {...p}
-                        className="input"
-                        maxLength={255}
-                        value={nome}
-                        onChange={(e) => {
-                          setNome(e.target.value);
-                          setNomeEditado(true);
-                        }}
-                      />
-                    )}
-                  </Field>
-                </div>
+                {varias && dias > 0 && (
+                  <NoitesPorParada paradas={paradas} onNoites={ajustarNoites} onMover={moverParada} />
+                )}
               </div>
             )}
 
             {passo === 'quem' && <PassoQuem tipo={tipo} onTipo={setTipo} emails={emails} onEmails={setEmails} />}
 
-            {passo === 'atividades' && destino && (
-              <PassoAtividades destino={destino} escolhidas={escolhidas} onEscolhidas={setEscolhidas} />
+            {passo === 'atividades' && destinos.length > 0 && (
+              <PassoAtividades
+                paradas={paradas}
+                escolhidas={escolhidas}
+                onEscolhidas={(destinoId, ids) => setEscolhidas((atual) => ({ ...atual, [destinoId]: ids }))}
+              />
             )}
 
             {passo === 'revisao' && (
               <div className="wizard-resumo">
-                <Bloco titulo="Viagem">{nome}</Bloco>
-                <Bloco titulo="Destino">
-                  {destino ? (
-                    <span className="row gap-1">
-                      <MapPin size={15} aria-hidden /> {destino.nome}, {countryName(destino.pais_codigo)}
-                    </span>
-                  ) : (
-                    'A definir'
-                  )}
+                <Bloco titulo="Viagem" largo>
+                  {nome}
                 </Bloco>
                 <Bloco titulo="Quando">
                   {formatRange(inicio, fim)} · {plural(dias, 'dia')}
@@ -532,16 +826,51 @@ export default function NovaViagem() {
                   {TIPO_VIAGEM[tipo].label}
                   {tipo === 'grupo' && emails.length > 0 && ` · ${plural(emails.length, 'convite')}`}
                 </Bloco>
-                {escolhidas.length > 0 && (
-                  <Bloco titulo="Atividades">
-                    <ul className="wizard-resumo-lista">
-                      {escolhidas.map((id) => (
-                        <li key={id}>
-                          <span className="tertiary">{formatWeekday(datasAtividades.get(id)!)}</span> ·{' '}
-                          {nomesAtividades.data?.itens.find((a) => a.id === id)?.nome ?? '…'}
+                <Bloco titulo={varias ? `Roteiro · ${plural(paradas.length, 'destino')}` : 'Destino'} largo>
+                  {paradas.length ? (
+                    <ol className="wizard-resumo-lista">
+                      {paradas.map((p, i) => (
+                        <li key={p.destino.id} className="row gap-2">
+                          {varias && <span className="wizard-chip-num">{i + 1}</span>}
+                          <span>
+                            {p.destino.nome}, {countryName(p.destino.pais_codigo)}
+                            {varias && (
+                              <span className="tertiary">
+                                {' '}
+                                · {formatRange(p.chegada, p.saida)} ·{' '}
+                                {p.noites === 0 ? 'de passagem' : plural(p.noites, 'noite')}
+                              </span>
+                            )}
+                          </span>
                         </li>
                       ))}
-                    </ul>
+                    </ol>
+                  ) : (
+                    'A definir'
+                  )}
+                </Bloco>
+                {totalAtividades > 0 && (
+                  <Bloco titulo={`Atividades · ${totalAtividades}`} largo>
+                    <div className="stack gap-3">
+                      {paradas.map((p, i) => {
+                        const ids = escolhidas[p.destino.id] ?? [];
+                        if (!ids.length) return null;
+                        const datas = distribuirPorDias(ids, p.chegada, p.dias);
+                        return (
+                          <div key={p.destino.id} className="stack gap-1">
+                            {varias && <strong className="footnote secondary">{p.destino.nome}</strong>}
+                            <ul className="wizard-resumo-lista">
+                              {ids.map((id) => (
+                                <li key={id}>
+                                  <span className="tertiary">{formatWeekday(datas.get(id)!)}</span> ·{' '}
+                                  {nomeDaAtividade(i, id)}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </Bloco>
                 )}
               </div>
@@ -561,7 +890,7 @@ export default function NovaViagem() {
                 </LoadingButton>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={avancar}>
-                  {passo === 'destino' && !destino ? 'Pular' : 'Continuar'} <ArrowRight />
+                  {passo === 'destino' && !destinos.length ? 'Pular' : 'Continuar'} <ArrowRight />
                 </button>
               )}
             </footer>

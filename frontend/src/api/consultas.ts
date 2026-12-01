@@ -3,11 +3,11 @@
  * de URL, chave de cache ou o que invalidar depois de uma mudança.
  */
 import { useCallback } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useAuth } from '../state/auth';
 import { chaves } from './chaves';
 import { atividadesApi, catalogoApi, membrosApi, orcamentoApi, roteiroApi, usuarioApi, viagemApi } from './endpoints';
-import type { FiltrosAtividades, FiltrosDestinos, PerfilViagem, Viagem } from './types';
+import type { AtividadeCatalogo, FiltrosAtividades, FiltrosDestinos, Pagina, PerfilViagem, Viagem } from './types';
 
 /* ───────────── Viagem ───────────── */
 
@@ -139,6 +139,30 @@ export function useAtividadesCatalogo(
     queryFn: () => catalogoApi.atividades(filtros),
     enabled: opcoes.enabled ?? true,
     staleTime: opcoes.staleTime,
+  });
+}
+
+/** Função estável: o React Query só recombina quando alguma consulta muda. */
+const juntarListas = (resultados: UseQueryResult<Pagina<AtividadeCatalogo>>[]) => ({
+  listas: resultados.map((r) => r.data?.itens ?? []),
+  carregando: resultados.some((r) => r.isLoading),
+});
+
+/**
+ * Atividades do catálogo de vários destinos, na ordem dos IDs. Uma consulta por
+ * destino, com a mesma chave de `useAtividadesCatalogo`, para dividir o cache.
+ */
+export function useAtividadesDosDestinos(destinosIds: number[], opcoes: { enabled?: boolean } = {}) {
+  return useQueries({
+    queries: destinosIds.map((id) => {
+      const filtros: FiltrosAtividades = { destino_catalogo_id: id, tamanho_pagina: 100 };
+      return {
+        queryKey: chaves.atividadesCatalogo(filtros),
+        queryFn: () => catalogoApi.atividades(filtros),
+        enabled: opcoes.enabled ?? true,
+      };
+    }),
+    combine: juntarListas,
   });
 }
 
