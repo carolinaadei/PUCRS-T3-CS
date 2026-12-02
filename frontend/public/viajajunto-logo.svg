@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="158" height="30" viewBox="0 0 158 30" role="img" aria-label="ViajaJunto">
+  <rect width="30" height="30" rx="8" fill="#0071e3"/>
+  <circle cx="15" cy="15" r="7.5" fill="none" stroke="#fff" stroke-width="1.8"/>
+  <path d="M7.5 15h15M15 7.5c-2.5 2.25-3.5 4.75-3.5 7.5s1 5.25 3.5 7.5c2.5-2.25 3.5-4.75 3.5-7.5s-1-5.25-3.5-7.5z" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+  <text x="40" y="21.5" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="750" letter-spacing="-0.55">
+    <tspan fill="#0b1a27">Viaja</tspan><tspan fill="#0071e3">Junto</tspan>
+  </text>
+</svg>

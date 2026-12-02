@@ -7,26 +7,25 @@ import { NotificationsBell } from './Notifications';
 import { Avatar, Glass, PageLoader, useDismiss } from './ui';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
+  const { escuro } = useTema();
+
   return (
     <Link to="/" className="logo" aria-label="ViajaJunto — início">
-      <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden>
-        <defs>
-          <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#0a84ff" />
-            <stop offset="1" stopColor="#1fbf6a" />
-          </linearGradient>
-        </defs>
-        <rect width="64" height="64" rx="18" fill="url(#logo-g)" />
-        <circle cx="32" cy="32" r="15" fill="none" stroke="#fff" strokeWidth="3.5" />
-        <path
-          d="M17 32h30M32 17c-5 4.5-7 9.5-7 15s2 10.5 7 15c5-4.5 7-9.5 7-15s-2-10.5-7-15z"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="3"
-          strokeLinejoin="round"
-        />
-      </svg>
-      {!compact && <span>ViajaJunto</span>}
+      {compact ? (
+        <img className="logo-mark" src="/viajajunto-mark.svg" alt="" width={30} height={30} aria-hidden />
+      ) : (
+        <>
+          <img
+            className="logo-image"
+            src={escuro ? '/viajajunto-logo-dark.svg' : '/viajajunto-logo.svg'}
+            alt=""
+            width={158}
+            height={30}
+            aria-hidden
+          />
+          <img className="logo-mark" src="/viajajunto-mark.svg" alt="" width={30} height={30} aria-hidden />
+        </>
+      )}
     </Link>
   );
 }
@@ -57,7 +56,7 @@ function UserMenu() {
         <Avatar name={usuario.nome} seed={usuario.id} size={34} />
       </button>
       {aberto && (
-        <Glass strong lg className="popover menu" role="menu">
+        <Glass strong lg className="popover menu user-menu" role="menu">
           <div className="stack" style={{ padding: '10px 12px 8px' }}>
             <span className="headline truncate">{usuario.nome}</span>
             <span className="footnote secondary truncate">{usuario.email}</span>
