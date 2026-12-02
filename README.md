@@ -1,26 +1,67 @@
-# ViajaJunto — Backend
+# ViajaJunto
 
-API de planejamento colaborativo de viagens para a disciplina de Construção de
-Software. O backend usa Python 3.13, FastAPI, PostgreSQL e arquitetura hexagonal.
-O frontend é desenvolvido separadamente.
+Planejador colaborativo de viagens para a disciplina de Construção de Software.
+O backend, na raiz do repositório, usa Python 3.13, FastAPI, PostgreSQL e arquitetura
+hexagonal. O frontend, em [frontend/](frontend/README.md), usa React, TypeScript e
+Vite e consome a API sem alterá-la.
 
 ## Executar a aplicação
 
-Pré-requisitos: Git, Docker Desktop em modo Linux e Docker Compose v2.
+Pré-requisitos: Git, Docker Desktop em modo Linux com Docker Compose v2 e Node.js 20
+ou mais novo.
+
+### 1. Backend
+
 Em um clone novo:
 
 ```powershell
-git clone https://github.com/ftavaniello/ViajaJunto_Backend.git
-cd ViajaJunto_Backend
+git clone https://github.com/carolinaadei/PUCRS-T3-CS.git
+cd PUCRS-T3-CS
 Copy-Item .env.example .env
 docker compose up -d --build
 ```
 
 Em um checkout existente, mantenha seu `.env` e execute o último comando. Os valores
 de exemplo são para desenvolvimento. Configurações estão em [.env.example](.env.example).
+Se a porta 5432 já estiver ocupada na sua máquina, troque `POSTGRES_PORT` no `.env`
+(por exemplo, `POSTGRES_PORT=5434`) antes de subir.
+
+### 2. Frontend
+
+Em outro terminal, a partir da raiz:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Abra <http://localhost:3000>. O Vite repassa as chamadas de `/api` para a API em
+`localhost:8000`, por isso não é preciso configurar CORS. A porta 3000 é fixa porque
+os links de convite e de redefinição de senha enviados pela API apontam para ela.
+
+Entre com `criador.demo@example.com` e senha `DemoViaja123!`; em desenvolvimento, a
+tela de login tem um botão que preenche esses dados. As notas do Tripadvisor são
+opcionais e exigem uma chave própria: veja o [README do frontend](frontend/README.md#avaliações-do-tripadvisor).
+
+### 3. Dados de demonstração (opcional)
+
+Com o Compose no ar, rode na raiz:
+
+```powershell
+node frontend/demo/preparar-demo.mjs
+```
+
+O script monta pela API pública as viagens de demonstração da Ana, com convidados,
+atividades e avaliações, e pode ser executado de novo para recriá-las. O conteúdo
+está descrito no [README do frontend](frontend/README.md#dados-da-demonstração).
+
+Para parar, use `Ctrl+C` no terminal do frontend e `docker compose down` na raiz.
+Os dados continuam no volume do PostgreSQL.
 
 | Serviço | Endereço local |
 | --- | --- |
+| Frontend | <http://localhost:3000> |
 | Swagger / OpenAPI | <http://localhost:8000/docs> / <http://localhost:8000/openapi.json> |
 | Saúde da API | <http://localhost:8000/health> |
 | Emails capturados pelo Mailpit | <http://localhost:8025> |
@@ -89,6 +130,7 @@ alembic/                Evolução do schema
 tests/                  Domínio, aplicação, infraestrutura, integração e medição
 docs/                   Guias atuais, validação e histórico
 infra/                  MiniStack, CloudFormation e demonstração do cache
+frontend/               Interface web (React + Vite); veja frontend/README.md
 ```
 
 - [Requisitos do produto](docs/requirements-ViajaJunto.md): especificação recebida dos criadores.
@@ -119,18 +161,21 @@ migrações e recusa bancos sem sufixo `_test`; os cenários desfazem suas grava
 As credenciais acima são exclusivas dos testes. Em Unix, use `.venv/bin/python`
 e a sintaxe de exportação de variáveis do seu shell.
 
+No frontend, `npm run build` (dentro de `frontend/`) faz a checagem de tipos e o build
+de produção.
+
 O CI executa Ruff, pytest/cobertura, auditoria de integrações, medição HTTP,
-Spectral, SonarQube e build/scan Trivy. Os detalhes de reprodução, configuração de
+Spectral, SonarQube e build/scan Trivy. Sem o secret `SONAR_TOKEN`, a análise do
+SonarQube é pulada com um aviso. Os detalhes de reprodução, configuração de
 secrets, limites da medição e publicação da imagem estão em
 [validação e desempenho](docs/validacao-e-desempenho.md).
 
 ## Situação da entrega
 
-A API fornece os dados para as telas; a validação das telas, acessibilidade,
-responsividade e carregamento completo depende da integração com o frontend.
-Chamadas do navegador em outra origem exigem CORS ou um proxy na mesma origem;
-essa configuração ainda precisa ser definida e testada na topologia da entrega.
-A exigência de hospedagem pública deve ser confirmada com o professor.
+O frontend em `frontend/` consome a API pelo proxy do Vite, na mesma origem, então
+o desenvolvimento local não depende de CORS. Numa hospedagem pública, é preciso
+manter um proxy equivalente ou habilitar CORS na API. A exigência de hospedagem
+pública deve ser confirmada com o professor.
 
 Os campos de imagem aceitam URLs, mas as fotos do seed ainda precisam ser
 preenchidas. Entrega de emails externos depende de SMTP; o Compose usa Mailpit.
