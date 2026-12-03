@@ -7,24 +7,15 @@ import { NotificationsBell } from './Notifications';
 import { Avatar, Glass, PageLoader, useDismiss } from './ui';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
-  const { escuro } = useTema();
-
   return (
     <Link to="/" className="logo" aria-label="ViajaJunto — início">
-      {compact ? (
-        <img className="logo-mark" src="/viajajunto-mark.svg" alt="" width={30} height={30} aria-hidden />
-      ) : (
-        <>
-          <img
-            className="logo-image"
-            src={escuro ? '/viajajunto-logo-dark.svg' : '/viajajunto-logo.svg'}
-            alt=""
-            width={158}
-            height={30}
-            aria-hidden
-          />
-          <img className="logo-mark" src="/viajajunto-mark.svg" alt="" width={30} height={30} aria-hidden />
-        </>
+      <span className="logo-badge" aria-hidden="true">
+        <img className="logo-icon" src="/viajajunto-icon.png" alt="" width={33} height={33} />
+      </span>
+      {!compact && (
+        <span className="logo-wordmark" aria-hidden="true">
+          Viaja<span>Junto</span>
+        </span>
       )}
     </Link>
   );
